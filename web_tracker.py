@@ -1,0 +1,385 @@
+"""Local browser interface for the existing Smash Tracker."""
+
+import argparse
+from collections import deque
+from functools import partial
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+import threading
+import time
+import webbrowser
+
+
+class Value:
+    def __init__(self, value, changed=None):
+        self.value = value
+        self.changed = changed
+
+    def get(self):
+        return self.value
+
+    def set(self, value):
+        self.value = value
+        if self.changed:
+            self.changed()
+
+
+class Display:
+    def __init__(self, text=""):
+        self.options = {"text": text}
+
+    def config(self, **options):
+        self.options.update(options)
+
+    def cget(self, name):
+        return self.options.get(name)
+
+
+class Callbacks:
+    @staticmethod
+    def after(delay, callback):
+        if delay:
+            raise ValueError("Unexpected delayed UI callback")
+        callback()
+
+
+class MonitorThreads:
+    """Scope the original delayed actions to a single monitoring session."""
+
+    Thread = threading.Thread
+
+    def __init__(self):
+        self.timers = set()
+        self.lock = threading.RLock()
+        self.enabled = False
+
+    def Timer(self, delay, callback):
+        def run():
+            with self.lock:
+                try:
+                    if self.enabled and timer in self.timers:
+                        callback()
+                finally:
+                    self.timers.discard(timer)
+
+        timer = threading.Timer(delay, run)
+        timer.daemon = True
+        with self.lock:
+            if self.enabled:
+                self.timers.add(timer)
+            else:
+                timer.cancel()
+        return timer
+
+    def stop(self):
+        with self.lock:
+            self.enabled = False
+            for timer in self.timers:
+                timer.cancel()
+            self.timers.clear()
+
+
+FIELDS = {
+    "target": ("target_var", "16000000"),
+    "current": ("current_var", ""),
+    "target_name": ("target_name_var", "魔境まで"),
+    "track_gsp": ("gsp_checkbox_var", False),
+    "auto_replay": ("replay_checkbox_var", False),
+    "game_scene": ("game_scene_var", "Game"),
+    "replay_scene": ("replay_scene_var", "Replay"),
+    "transition_video": ("transition_video_var", ""),
+    "mode": ("mode_var", "1on1"),
+    "full_replay": ("full_replay_var", False),
+}
+
+
+def create_tracker(legacy, project):
+    class WebTracker(legacy.SmashTrackerApp):
+        def __init__(self):
+            self.root = Callbacks()
+            self.wins = self.losses = self.detected_wins = self.detected_losses = 0
+            self.is_running = self.cooldown = self.is_replay_playing = False
+            self.obs_client = self.monitor_thread = None
+            self.obs_lock = threading.Lock()
+            self.ocr_lock = threading.Lock()
+            self.action_lock = threading.Lock()
+            self.state = "WAITING_GAMESET"
+            self.result_search_end_time = self.last_stock_trigger = 0
+            self.status_label = Display("停止中")
+            self.score_label = Display()
+            self.start_btn = Display()
+            self.measure_btn = Display()
+            self.logs = deque(maxlen=80)
+            self.replay_epoch = 0
+            self.replay_immediate_var = Value(False)
+            try:
+                saved = json.loads(Path("gsp_settings.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                saved = {}
+            for key, (name, default) in FIELDS.items():
+                value = saved.get(key, default)
+                if key == "current":
+                    setattr(self, name, Value(value, self.update_remaining_gsp))
+                else:
+                    setattr(self, name, Value(value))
+            self.remaining_var = Value("—")
+            self.remaining_label = Display()
+            for name, filename, color in (
+                ("template_1", "1.png", 1), ("template_2", "2.png", 1),
+                ("gameset_template", "gameset.png", 1),
+                ("gameset_template_gray", "gameset.png", 0),
+                ("stock_template", "stock.png", 0),
+                ("rematch_template", "rematch.png", 0),
+                ("vs_logo_template", "vs_logo.png", 0),
+            ):
+                path = project / "templates" / filename
+                image = legacy.cv2.imdecode(legacy.np.fromfile(path, dtype=legacy.np.uint8), color) if path.is_file() else None
+                setattr(self, name, image)
+            self.load_score()
+            self.update_remaining_gsp()
+
+        def options(self):
+            return {key: getattr(self, name).get() for key, (name, _) in FIELDS.items()}
+
+        def save_gsp_settings(self):
+            Path("gsp_settings.json").write_text(
+                json.dumps(self.options(), ensure_ascii=False), encoding="utf-8"
+            )
+
+        def add_log(self, message):
+            self.logs.appendleft(message)
+
+        def _run_ocr(self, frame):
+            if threading.current_thread() is self.monitor_thread and not self.gsp_checkbox_var.get():
+                return 0
+            with self.ocr_lock:
+                return super()._run_ocr(frame)
+
+        def clear_replays(self):
+            self.replay_epoch = time.time()
+            self.safe_obs_call(self.obs_client.set_input_settings,
+                               "InstantReplay", {"playlist": []}, True)
+
+        def update_instant_replay_source(self):
+            try:
+                directory = Path(self.safe_obs_call(self.obs_client.get_record_directory).record_directory)
+                clips = []
+                for path in directory.glob("Replay*"):
+                    if path.is_file() and path.suffix.lower() in {".mp4", ".mkv", ".flv", ".mov", ".ts"}:
+                        created = path.stat().st_ctime
+                        if created >= self.replay_epoch:
+                            clips.append((created, path))
+                transition = self.transition_video_var.get()
+                playlist = []
+                for _, path in sorted(clips):
+                    if playlist and transition and Path(transition).is_file():
+                        playlist.append({"value": transition, "hidden": False, "selected": False})
+                    playlist.append({"value": str(path), "hidden": False, "selected": False})
+                if playlist:
+                    self.safe_obs_call(self.obs_client.set_input_settings,
+                                       "InstantReplay", {"playlist": playlist, "loop": False}, True)
+            except OSError as error:
+                self.add_log(f"リプレイファイルの読み込みに失敗しました（{error}）")
+            except Exception as error:
+                self.add_log(f"リプレイの更新に失敗しました（{error}）")
+
+        def connect(self, payload):
+            port = int(payload.get("port", 4455))
+            if not 1 <= port <= 65535:
+                raise ValueError("ポートは1から65535の範囲で入力してください。")
+            if self.is_running or self.measure_btn.cget("state") == "disabled":
+                raise ValueError("監視または測定が終わってから接続してください。")
+            host = str(payload.get("host", "")).strip() or "127.0.0.1"
+            password = str(payload.get("password", ""))
+            try:
+                client = legacy.obs.ReqClient(host=host, port=port, password=password, timeout=3)
+                client.get_version()
+            except Exception as error:
+                detail = type(error).__name__
+                if isinstance(error, (ConnectionRefusedError, TimeoutError)):
+                    detail = "接続拒否またはタイムアウト"
+                raise ValueError(
+                    f"OBS {host}:{port} に接続できませんでした（{detail}）。"
+                    "OBSのWebSocketサーバー設定でポートと認証用パスワードを確認してください。"
+                ) from error
+            self.obs_client = client
+            self.status_label.config(text="OBS接続済み")
+
+        def action(self, payload):
+            action = payload.get("action")
+            if action == "connect":
+                self.connect(payload)
+            elif action == "start":
+                if self.is_running:
+                    return
+                if self.monitor_thread and self.monitor_thread.is_alive():
+                    raise ValueError("停止処理が完了してから開始してください。")
+                if not self.obs_client:
+                    self.connect(payload)
+                if self.template_1 is None or self.template_2 is None or self.gameset_template is None:
+                    raise ValueError("templates に必要な認識画像がありません。")
+                if self.replay_checkbox_var.get():
+                    self.clear_replays()
+                    if not self.safe_obs_call(self.obs_client.get_replay_buffer_status).output_active:
+                        self.safe_obs_call(self.obs_client.start_replay_buffer)
+                self.cooldown = False
+                self.last_stock_trigger = 0
+                legacy.threading.enabled = True
+                self.state = "WAITING_GAMESET"
+                self.is_running = True
+                self.status_label.config(text="GAMESET 監視中")
+                self.monitor_thread = threading.Thread(target=self.tracking_loop, daemon=True)
+                self.monitor_thread.start()
+            elif action == "stop":
+                self.is_running = False
+                legacy.threading.stop()
+                self.status_label.config(text="停止中")
+            elif action == "measure":
+                if self.measure_btn.cget("state") != "disabled":
+                    if not self.obs_client:
+                        self.connect(payload)
+                    self.measure_gsp()
+            elif action == "settings":
+                if self.is_running and any(key not in {"action", "host", "port", "password",
+                                                       "current", "target", "target_name"}
+                                           for key in payload):
+                    raise ValueError("監視を停止してから監視設定を変更してください。")
+                for key, (name, default) in FIELDS.items():
+                    if key not in payload:
+                        continue
+                    value = payload[key]
+                    if type(value) is not type(default):
+                        raise ValueError("設定値の形式が正しくありません。")
+                    if key == "mode" and value not in ("1on1", "team"):
+                        raise ValueError("対戦モードが正しくありません。")
+                    getattr(self, name).set(value)
+                if self.mode_var.get() == "team":
+                    self.replay_checkbox_var.set(False)
+                    self.gsp_checkbox_var.set(False)
+                self.update_remaining_gsp()
+                self.save_gsp_settings()
+            elif action in ("win+", "win-", "loss+", "loss-"):
+                self.adjust_score(action[:-1], 1 if action.endswith("+") else -1)
+            else:
+                raise ValueError("不明な操作です。")
+
+        def snapshot(self):
+            return {
+                "settings": self.options(), "wins": self.wins, "losses": self.losses,
+                "status": self.status_label.cget("text") if self.is_running else
+                          ("停止中" if self.obs_client else "OBS未接続"),
+                "connected": self.obs_client is not None, "running": self.is_running,
+                "measuring": self.measure_btn.cget("state") == "disabled",
+                "remaining": self.remaining_var.get(), "logs": self.logs.copy(),
+            }
+
+    legacy.threading = MonitorThreads()
+    return WebTracker()
+
+
+class Handler(BaseHTTPRequestHandler):
+    timeout = 10
+
+    def __init__(self, *args, app, page, **kwargs):
+        self.app = app
+        self.page = page
+        super().__init__(*args, **kwargs)
+
+    @property
+    def local_host(self):
+        return f"127.0.0.1:{self.server.server_port}"
+
+    def respond(self, status, content, mime="application/json"):
+        self.send_response(status)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(content)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(content)
+
+    def json_response(self, status, value):
+        self.respond(status, json.dumps(value, ensure_ascii=False, default=list).encode("utf-8"))
+
+    def do_GET(self):
+        if self.headers.get("Host") != self.local_host:
+            self.send_error(403)
+        elif self.path == "/":
+            self.respond(200, self.page, "text/html; charset=utf-8")
+        elif self.path == "/api/state":
+            self.json_response(200, self.app.snapshot())
+        else:
+            self.send_error(404)
+
+    def do_POST(self):
+        if (self.headers.get("Host") != self.local_host
+                or self.headers.get("Origin") != f"http://{self.local_host}"):
+            self.send_error(403)
+            return
+        if self.path != "/api/action":
+            self.send_error(404)
+            return
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 < size <= 16384 or self.headers.get_content_type() != "application/json":
+                raise ValueError("リクエストの形式が正しくありません。")
+            payload = json.loads(self.rfile.read(size))
+            if not isinstance(payload, dict):
+                raise ValueError("リクエストの形式が正しくありません。")
+            with self.app.action_lock:
+                self.app.action(payload)
+                state = self.app.snapshot()
+            self.json_response(200, state)
+        except ValueError as error:
+            self.json_response(400, {"error": str(error)})
+        except Exception as error:
+            self.json_response(500, {"error": f"操作に失敗しました（{type(error).__name__}）。"})
+
+    def log_message(self, *_args):
+        pass
+
+
+def main():
+    here = Path(__file__).resolve().parent
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--project", type=Path, default=here / "engine")
+    parser.add_argument("--data", type=Path, default=here / "data")
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--no-browser", action="store_true")
+    args = parser.parse_args()
+    project = args.project.resolve()
+    if not (project / "main.py").is_file():
+        parser.error(f"main.py が見つかりません: {project}")
+    data = args.data.resolve()
+    if data == project:
+        parser.error("Web版のデータには別フォルダを指定してください。")
+    page = (here / "tracker.html").read_bytes()
+    data.mkdir(parents=True, exist_ok=True)
+    first_run = not (data / "gsp_settings.json").exists()
+    for name in ("gsp_settings.json", "score.txt"):
+        if first_run and (project / name).is_file() and not (data / name).exists():
+            shutil.copyfile(project / name, data / name)
+    os.chdir(data)
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(project))
+    import main as legacy
+
+    app = create_tracker(legacy, project)
+    app.replay_checkbox_var.set(False)
+    with ThreadingHTTPServer(("127.0.0.1", args.port), partial(Handler, app=app, page=page)) as server:
+        url = f"http://127.0.0.1:{server.server_port}/"
+        print(f"Smash Tracker Web: {url}", flush=True)
+        if not args.no_browser:
+            webbrowser.open(url)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            app.is_running = False
+            legacy.threading.stop()
+
+
+if __name__ == "__main__":
+    main()
