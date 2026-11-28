@@ -18,16 +18,6 @@
   .result{margin:1.2rem 0 0;color:#edf3f7}
   output{display:block;color:#a7f5c5;font-size:clamp(1.5rem,6vw,2.8rem);font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
   .links{display:flex;flex-wrap:wrap;gap:.65rem}
-  .match-controls,.counts{display:flex;align-items:center;flex-wrap:wrap;gap:.65rem 1rem}
-  button,select{font:inherit;color:inherit;background:#101719;border:1px solid #526466;border-radius:.5rem;padding:.6rem .85rem}
-  button{cursor:pointer}
-  button.primary{background:#a7f5c5;border-color:#a7f5c5;color:#12221a;font-weight:700}
-  button:disabled{opacity:.55;cursor:default}
-  .counts{margin-top:1rem}
-  .counts strong{color:#a7f5c5;font-size:1.4rem;font-variant-numeric:tabular-nums}
-  #match-status{min-height:1.6em;margin:.75rem 0 0}
-  #match-video{display:block;width:100%;max-height:18rem;margin-top:1rem;border-radius:.5rem;background:#101719}
-  #match-video[hidden]{display:none}
   a{display:inline-block;color:#a7f5c5;border:1px solid #526466;border-radius:.5rem;padding:.6rem .9rem;text-decoration:none}
   a:first-child{background:#a7f5c5;border-color:#a7f5c5;color:#12221a;font-weight:700}
   :focus-visible{outline:2px solid #a7f5c5;outline-offset:3px}
@@ -35,23 +25,6 @@
 </style>
 <main>
   <h1>スマブラ対戦トラッカー</h1>
-  <section aria-labelledby="match-heading">
-    <h2 id="match-heading">ブラウザで勝敗判定</h2>
-    <p>1対1用です。OBSでゲーム映像だけのウィンドウプロジェクターを開き、「画面共有を開始」でそのウィンドウを選びます。映像はこのブラウザ内で処理されます。</p>
-    <div class="match-controls">
-      <label for="match-side">自分の位置</label>
-      <select id="match-side"><option value="1">1P（左）</option><option value="2">2P（右）</option></select>
-      <button id="match-start" class="primary" type="button">画面共有を開始</button>
-      <button id="match-stop" type="button" disabled>停止</button>
-    </div>
-    <p id="match-status" role="status">停止中</p>
-    <div class="counts">
-      <span>勝ち <strong id="match-wins">0</strong></span>
-      <span>負け <strong id="match-losses">0</strong></span>
-      <button id="match-undo" type="button" disabled>直前の判定を取り消す</button>
-    </div>
-    <video id="match-video" muted playsinline hidden></video>
-  </section>
   <section aria-labelledby="calculator">
     <h2 id="calculator">戦闘力の目標</h2>
     <div class="fields">
@@ -61,8 +34,8 @@
     <p class="result">目標まで<output id="remaining" for="current target" aria-live="polite">—</output></p>
   </section>
   <section aria-labelledby="obs">
-    <h2 id="obs">Windows版で戦闘力を自動計測・リプレイ</h2>
-    <p>Windows版はPython同梱です。OBSと同じPCでZIPを展開し、SmashTracker.exeを起動してください。</p>
+    <h2 id="obs">Windows版で勝敗判定・自動測定・リプレイ</h2>
+    <p>Windows版はPython同梱です。OBSと同じPCでZIPを展開し、SmashTracker.exeを起動してください。OBSのWebSocketサーバーを有効にして、操作画面から接続します。</p>
     <div class="links">
       <a href="http://127.0.0.1:18766/">ローカル版を開く</a>
       <a href="https://github.com/g-murata/smash_tracker/releases/latest/download/SmashTracker-Windows-x64.zip">Windows版をダウンロード</a>
@@ -98,5 +71,4 @@
   }
   update();
 </script>
-<script type="module" src="./match-tracker.js"></script>
 </html>
