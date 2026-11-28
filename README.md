@@ -1,6 +1,6 @@
 # スマブラ対戦トラッカー Web
 
-[公開ページ](https://g-murata.github.io/smash_tracker/)では、現在の戦闘力と目標値を入力して差分を計算できます。
+[公開ページ](https://g-murata.github.io/smash_tracker/)からブラウザ版を開くか、リプレイに対応したWindows版をダウンロードできます。
 
 ## ブラウザ版の使い方
 
