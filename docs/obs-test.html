@@ -43,6 +43,16 @@
     <span>負け <strong id="losses">0</strong></span>
     <button id="undo" type="button" disabled>直前の判定を取り消す</button>
   </div>
+  <details>
+    <summary>OBSオーバーレイを表示する</summary>
+    <p>OBSの配信用シーンに「ブラウザ」ソースを追加し、下のURLを貼り付けます。幅は640、高さは120です。接続中の勝敗と勝率が表示されます。</p>
+    <div class="actions">
+      <label>オーバーレイURL<input id="overlay-url" readonly size="36"></label>
+      <button id="copy-overlay" type="button">URLをコピー</button>
+    </div>
+    <p id="copy-status" role="status"></p>
+    <p id="overlay-status" role="status">OBS接続後に勝敗を送信します。</p>
+  </details>
   <section id="capture-panel" hidden>
     <div class="actions">
       <label>ゲームシーン<select id="scene"></select></label>

@@ -14,6 +14,19 @@ const monitor = element("monitor");
 const stopMonitorButton = element("stop-monitor");
 const monitorStatus = element("monitor-status");
 const undo = element("undo");
+const overlayStatus = element("overlay-status");
+const overlayUrl = element("overlay-url");
+overlayUrl.value = new URL("./overlay.html", location.href).href;
+element("copy-overlay").addEventListener("click", async () => {
+  const copyStatus = element("copy-status");
+  try {
+    await navigator.clipboard.writeText(overlayUrl.value);
+    copyStatus.textContent = "オーバーレイURLをコピーしました。";
+  } catch {
+    overlayUrl.select();
+    copyStatus.textContent = "URLを選択しました。Ctrl+Cでコピーできます。";
+  }
+});
 const storageKey = "smash-tracker.obs-match-results";
 let results = [];
 try {
@@ -44,12 +57,15 @@ async function digest(text) {
 
 let connection;
 let session;
+let overlayTimer;
 let requestId = 0;
 const waiting = new Map();
 
 function finish(socket, message) {
   if (connection !== socket) return;
   connection = undefined;
+  clearTimeout(overlayTimer);
+  overlayStatus.textContent = "OBS接続後に勝敗を送信します。";
   stopMonitoring("監視停止");
   clearTimeout(socket.identifyTimer);
   for (const item of waiting.values()) {
@@ -64,6 +80,25 @@ function finish(socket, message) {
   preview.hidden = true;
   preview.removeAttribute("src");
   status.textContent = message;
+}
+
+async function sendOverlay(socket) {
+  if (connection !== socket) return;
+  const wins = results.filter(result => result === "win").length;
+  try {
+    await request(socket, "CallVendorRequest", {
+      vendorName: "obs-browser",
+      requestType: "emit_event",
+      requestData: {event_name: "smashTrackerScore", event_data: {wins, losses: results.length - wins}}
+    });
+    if (connection !== socket) return;
+    overlayStatus.textContent = "OBSへ勝敗を送信中。";
+    overlayTimer = setTimeout(() => sendOverlay(socket), 1000);
+  } catch (error) {
+    if (connection !== socket) return;
+    overlayStatus.textContent = `OBSへの勝敗送信に失敗しました。(${error.message})`;
+    overlayTimer = setTimeout(() => sendOverlay(socket), 5000);
+  }
 }
 
 function request(socket, requestType, requestData = {}) {
@@ -129,6 +164,7 @@ form.addEventListener("submit", event => {
         capture.disabled = monitor.disabled = !scene.value;
         panel.hidden = false;
         status.textContent = "OBSに接続しました。シーンを選んで画像を取得できます。";
+        sendOverlay(socket);
       } else if (op === 7) {
         const item = waiting.get(d.requestId);
         if (!item) return;

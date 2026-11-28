@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ブラウザ版 配信オーバーレイ | スマブラ対戦トラッカー</title>
+<style>
+  :root{font:16px system-ui,sans-serif;color:#f3f8f8}
+  body{margin:0;padding:10px;background:transparent}
+  #score{display:inline-flex;background:rgba(13,29,31,.91);border:1px solid rgba(185,239,217,.28);border-left:4px solid #87efbc;border-radius:10px;overflow:hidden}
+  #score[hidden]{display:none}
+  dl{margin:0;padding:10px 16px;min-width:85px}
+  dl+dl{border-left:1px solid rgba(185,239,217,.21)}
+  dt{font-size:.8rem;color:#bed6d2;font-weight:650}
+  dd{margin:2px 0 0;font-size:1.5rem;font-weight:750;font-variant-numeric:tabular-nums}
+  #wins{color:#a7f5c5}
+  #losses{color:#ffd1c9}
+</style>
+<div id="score" aria-label="配信中の対戦成績" hidden>
+  <dl><dt>勝ち</dt><dd id="wins">0</dd></dl>
+  <dl><dt>負け</dt><dd id="losses">0</dd></dl>
+  <dl><dt>勝率</dt><dd id="rate">—</dd></dl>
+</div>
+<script>
+  const score = document.querySelector("#score");
+  const winsOutput = document.querySelector("#wins");
+  const lossesOutput = document.querySelector("#losses");
+  const rate = document.querySelector("#rate");
+  let expiry;
+  window.addEventListener("smashTrackerScore", ({detail}) => {
+    const {wins, losses} = detail ?? {};
+    if (!Number.isSafeInteger(wins) || wins < 0 || !Number.isSafeInteger(losses) || losses < 0) return;
+    winsOutput.textContent = wins.toLocaleString("ja-JP");
+    lossesOutput.textContent = losses.toLocaleString("ja-JP");
+    rate.textContent = wins + losses ? Math.round(wins / (wins + losses) * 100) + "%" : "—";
+    score.hidden = false;
+    clearTimeout(expiry);
+    expiry = setTimeout(() => { score.hidden = true; }, 8000);
+  });
+</script>
+</html>
