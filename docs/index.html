@@ -7,30 +7,109 @@
   :root{color-scheme:dark;font:16px system-ui,sans-serif;color:#edf3f7;background:#101719}
   *{box-sizing:border-box}
   body{margin:0}
-  main{width:min(100% - 2rem,52rem);margin:clamp(2rem,9vw,6rem) auto}
-  h1{font-size:clamp(1.7rem,5vw,3rem);letter-spacing:-.045em;margin:0 0 1.7rem}
-  h2{font-size:1.15rem;margin:0 0 .8rem}
-  p{line-height:1.6;margin:.5rem 0 1rem;color:#b0c2c2}
-  section{background:#182224;border:1px solid #334447;border-radius:1rem;padding:clamp(1rem,4vw,2rem);margin-bottom:1rem}
-  .links{display:flex;flex-wrap:wrap;gap:.65rem}
-  a{display:inline-block;color:#a7f5c5;border:1px solid #526466;border-radius:.5rem;padding:.6rem .9rem;text-decoration:none}
-  a:first-child{background:#a7f5c5;border-color:#a7f5c5;color:#12221a;font-weight:700}
-  :focus-visible{outline:2px solid #a7f5c5;outline-offset:3px}
+  main{width:min(52rem,100% - 2rem);margin:clamp(2rem,7vw,5rem) auto}
+  h1{font-size:clamp(1.6rem,5vw,2.7rem);margin:.75rem 0 1rem}
+  a{color:#a7f5c5;text-decoration:underline;text-underline-offset:.2em}
+  footer{margin-top:1.5rem}
+  #gsp{background:#182224;border:1px solid #334447;border-radius:.75rem;padding:1rem;margin:1rem 0}
+  #gsp h2{font-size:1.1rem;margin:0 0 .8rem}
+  #gsp output{color:#a7f5c5;font-weight:700;font-variant-numeric:tabular-nums}
+  input{max-width:100%}
+  summary{cursor:pointer}
+  p{color:#bad0cd;line-height:1.6}
+  form,#capture-panel{background:#182224;border:1px solid #334447;border-radius:.75rem;padding:1rem;margin-top:1rem}
+  .fields,.actions{display:flex;gap:.7rem;flex-wrap:wrap;align-items:end}
+  .score{display:flex;gap:1rem;align-items:center;flex-wrap:wrap;margin:1rem 0}
+  .score strong{color:#a7f5c5;font-size:1.35rem;font-variant-numeric:tabular-nums}
+  label{display:grid;gap:.35rem}
+  input,button,select{background:#101719;color:inherit;border:1px solid #526466;border-radius:.5rem;padding:.65rem;font:inherit}
+  input[type=number]{width:7rem}
+  select{max-width:min(100%,24rem)}
+  button{cursor:pointer}
+  button.primary{background:#a7f5c5;color:#12221a;border-color:#a7f5c5;font-weight:700}
+  button:disabled{opacity:.55;cursor:default}
+  #capture-panel[hidden],img[hidden]{display:none}
+  img{display:block;width:100%;height:auto;margin-top:1rem;border-radius:.5rem}
 </style>
 <main>
   <h1>スマブラ対戦トラッカー</h1>
-  <section aria-labelledby="connection-test">
-    <h2 id="connection-test">ブラウザ版で勝敗を記録</h2>
-    <p>同じPCのOBSに直接接続して、1対1の勝敗を記録します。画面共有やインストールは不要です。</p>
-    <div class="links"><a href="./obs-test.html">ブラウザ版を開く</a></div>
-  </section>
-  <section aria-labelledby="obs">
-    <h2 id="obs">リプレイも使いたい場合</h2>
-    <p>リプレイを自動で保存・再生するには、Windows版を使います。</p>
-    <div class="links">
-
-      <a href="https://github.com/g-murata/smash_tracker/releases/latest/download/SmashTracker-Windows-x64.zip">Windows版をダウンロード</a>
+  <p>OBSの「ツール」→「WebSocketサーバー設定」でサーバーを有効にします。認証がオフならパスワードは空欄です。1対1の勝敗を判定し、映像はブラウザ内で処理します。</p>
+  <form id="connection">
+    <div class="fields">
+      <label>ポート<input id="port" type="number" min="1" max="65535" value="4455" required></label>
+      <label>OBSのパスワード<input id="password" type="password" autocomplete="off"></label>
+      <button id="connect" class="primary">OBSに接続</button>
+      <button id="disconnect" type="button" disabled>切断</button>
     </div>
+  </form>
+  <p id="status" role="status">未接続</p>
+  <div class="score">
+    <span>勝ち <strong id="wins">0</strong></span>
+    <span>負け <strong id="losses">0</strong></span>
+    <button id="undo" type="button" disabled>直前の判定を取り消す</button>
+  </div>
+  <details>
+    <summary>OBSオーバーレイを表示する</summary>
+    <p>OBSの配信用シーンに「ブラウザ」ソースを追加し、下のURLを貼り付けます。幅は640、高さは120です。接続中の勝敗と勝率が表示されます。</p>
+    <div class="actions">
+      <label>オーバーレイURL<input id="overlay-url" readonly size="36"></label>
+      <button id="copy-overlay" type="button">URLをコピー</button>
+    </div>
+    <p id="copy-status" role="status"></p>
+    <p id="overlay-status" role="status">OBS接続後に勝敗を送信します。</p>
+  </details>
+  <section id="capture-panel" hidden>
+    <div class="actions">
+      <label>ゲームシーン<select id="scene"></select></label>
+      <label>自分の位置<select id="player-side"><option value="1">1P（左）</option><option value="2">2P（右）</option></select></label>
+      <button id="monitor" class="primary" type="button">監視開始</button>
+      <button id="stop-monitor" type="button" disabled>監視停止</button>
+      <button id="capture" type="button">画像を1枚取得</button>
+    </div>
+    <p id="monitor-status" role="status">ゲーム映像だけのシーンを選んでください。</p>
+    <img id="preview" alt="OBSから取得したシーンの画像" hidden>
   </section>
+  <section id="gsp" aria-labelledby="gsp-heading">
+    <h2 id="gsp-heading">戦闘力の目標</h2>
+    <div class="fields">
+      <label>現在の戦闘力<input id="gsp-current" inputmode="numeric" maxlength="32" placeholder="15,000,000"></label>
+      <label>目標の戦闘力<input id="gsp-target" inputmode="numeric" maxlength="32" placeholder="16,000,000"></label>
+    </div>
+    <p>目標まで <output id="gsp-remaining" for="gsp-current gsp-target" aria-live="polite">—</output></p>
+  </section>
+  <footer>リプレイも使いたい場合は <a href="https://github.com/g-murata/smash_tracker/releases/latest/download/SmashTracker-Windows-x64.zip">Windows版をダウンロード</a></footer>
 </main>
+<script type="module" src="./obs-test.js"></script>
+<script type="module">
+  const current = document.querySelector("#gsp-current");
+  const target = document.querySelector("#gsp-target");
+  const remaining = document.querySelector("#gsp-remaining");
+  const key = "smash-tracker.gsp";
+
+  function readGsp(input) {
+    const digits = input.value.normalize("NFKC").replace(/[,\s]/g, "");
+    return /^\d+$/.test(digits) ? BigInt(digits) : null;
+  }
+
+  function update() {
+    const have = readGsp(current);
+    const goal = readGsp(target);
+    remaining.textContent = have === null || goal === null ? "—"
+      : goal <= have ? "目標達成" : (goal - have).toLocaleString("ja-JP");
+  }
+
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) || "{}");
+    current.value = saved.current || "";
+    target.value = saved.target || "";
+  } catch {}
+
+  for (const input of [current, target]) {
+    input.addEventListener("input", () => {
+      update();
+      try { localStorage.setItem(key, JSON.stringify({current: current.value, target: target.value})); } catch {}
+    });
+  }
+  update();
+</script>
 </html>
