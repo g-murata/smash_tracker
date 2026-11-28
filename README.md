@@ -1,10 +1,10 @@
 # スマブラ対戦トラッカー Web
 
-[公開ページ](https://g-murata.github.io/smash_tracker/)からブラウザ版を開くか、リプレイに対応したWindows版をダウンロードできます。
+[公開ページ](https://g-murata.github.io/smash_tracker/)でブラウザ版をすぐに使えます。リプレイも使いたい場合は、ページ下部からWindows版をダウンロードできます。
 
 ## ブラウザ版の使い方
 
-[ブラウザ版](https://g-murata.github.io/smash_tracker/obs-test.html)は、同じPCのOBSにWebSocketで直接接続して、1対1の勝敗を記録します。画面共有やアプリのインストールは不要です。
+[ブラウザ版](https://g-murata.github.io/smash_tracker/)は、同じPCのOBSにWebSocketで直接接続して、1対1の勝敗を記録します。画面共有やアプリのインストールは不要です。戦闘力と目標値を手入力すると、差分を表示できます。
 
 1. OBSのWebSocketサーバーを有効にし、ブラウザ版でOBSに接続します。ブラウザからローカル接続の許可を求められたら、内容を確認して許可します。
 2. 16:9のゲームシーンと自分の位置（1Pまたは2P）を選び、「監視開始」を押します。映像を確認したい場合は、監視前に「画像を1枚取得」を押します。
