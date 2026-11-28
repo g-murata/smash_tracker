@@ -1,69 +1,7 @@
 <!doctype html>
 <html lang="ja">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ブラウザ版 | スマブラ対戦トラッカー</title>
-<style>
-  :root{color-scheme:dark;font:16px system-ui,sans-serif;color:#edf3f7;background:#101719}
-  *{box-sizing:border-box}
-  body{margin:0}
-  main{width:min(52rem,100% - 2rem);margin:clamp(2rem,7vw,5rem) auto}
-  h1{font-size:clamp(1.6rem,5vw,2.7rem);margin:.75rem 0 1rem}
-  a{color:#a7f5c5}
-  p{color:#bad0cd;line-height:1.6}
-  form,#capture-panel{background:#182224;border:1px solid #334447;border-radius:.75rem;padding:1rem;margin-top:1rem}
-  .fields,.actions{display:flex;gap:.7rem;flex-wrap:wrap;align-items:end}
-  .score{display:flex;gap:1rem;align-items:center;flex-wrap:wrap;margin:1rem 0}
-  .score strong{color:#a7f5c5;font-size:1.35rem;font-variant-numeric:tabular-nums}
-  label{display:grid;gap:.35rem}
-  input,button,select{background:#101719;color:inherit;border:1px solid #526466;border-radius:.5rem;padding:.65rem;font:inherit}
-  input[type=number]{width:7rem}
-  select{max-width:min(100%,24rem)}
-  button{cursor:pointer}
-  button.primary{background:#a7f5c5;color:#12221a;border-color:#a7f5c5;font-weight:700}
-  button:disabled{opacity:.55;cursor:default}
-  #capture-panel[hidden],img[hidden]{display:none}
-  img{display:block;width:100%;height:auto;margin-top:1rem;border-radius:.5rem}
-</style>
-<main>
-  <a href="./">トラッカーに戻る</a>
-  <h1>ブラウザ版の勝敗記録</h1>
-  <p>OBSの「ツール」→「WebSocketサーバー設定」でサーバーを有効にします。認証がオフならパスワードは空欄です。1対1の勝敗を判定し、映像はブラウザ内で処理します。</p>
-  <form id="connection">
-    <div class="fields">
-      <label>ポート<input id="port" type="number" min="1" max="65535" value="4455" required></label>
-      <label>OBSのパスワード<input id="password" type="password" autocomplete="off"></label>
-      <button id="connect" class="primary">OBSに接続</button>
-      <button id="disconnect" type="button" disabled>切断</button>
-    </div>
-  </form>
-  <p id="status" role="status">未接続</p>
-  <div class="score">
-    <span>勝ち <strong id="wins">0</strong></span>
-    <span>負け <strong id="losses">0</strong></span>
-    <button id="undo" type="button" disabled>直前の判定を取り消す</button>
-  </div>
-  <details>
-    <summary>OBSオーバーレイを表示する</summary>
-    <p>OBSの配信用シーンに「ブラウザ」ソースを追加し、下のURLを貼り付けます。幅は640、高さは120です。接続中の勝敗と勝率が表示されます。</p>
-    <div class="actions">
-      <label>オーバーレイURL<input id="overlay-url" readonly size="36"></label>
-      <button id="copy-overlay" type="button">URLをコピー</button>
-    </div>
-    <p id="copy-status" role="status"></p>
-    <p id="overlay-status" role="status">OBS接続後に勝敗を送信します。</p>
-  </details>
-  <section id="capture-panel" hidden>
-    <div class="actions">
-      <label>ゲームシーン<select id="scene"></select></label>
-      <label>自分の位置<select id="player-side"><option value="1">1P（左）</option><option value="2">2P（右）</option></select></label>
-      <button id="monitor" class="primary" type="button">監視開始</button>
-      <button id="stop-monitor" type="button" disabled>監視停止</button>
-      <button id="capture" type="button">画像を1枚取得</button>
-    </div>
-    <p id="monitor-status" role="status">ゲーム映像だけのシーンを選んでください。</p>
-    <img id="preview" alt="OBSから取得したシーンの画像" hidden>
-  </section>
-</main>
-<script type="module" src="./obs-test.js"></script>
+<meta http-equiv="refresh" content="0; url=./">
+<title>スマブラ対戦トラッカー</title>
+<a href="./">スマブラ対戦トラッカーを開く</a>
 </html>
