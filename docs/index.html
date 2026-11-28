@@ -67,16 +67,16 @@
       <button id="capture" type="button">画像を1枚取得</button>
     </div>
     <p id="monitor-status" role="status">ゲーム映像だけのシーンを選んでください。</p>
-    <fieldset id="windows-replay" hidden>
-      <legend>Windows版のリプレイ</legend>
-      <label><span><input id="replay-enabled" type="checkbox"> 撃墜と試合終了のリプレイを自動保存・再生</span></label>
-      <label>リプレイ用シーン<select id="replay-scene"></select></label>
-      <label><span><input id="full-replay" type="checkbox"> リプレイを最後まで再生</span></label>
-      <p>OBSでリプレイバッファを有効にし、リプレイ用シーンに「InstantReplay」というVLCビデオソースを用意してください。</p>
-      <p id="replay-status" role="status"></p>
-    </fieldset>
     <img id="preview" alt="OBSから取得したシーンの画像" hidden>
   </section>
+  <fieldset id="windows-replay" hidden>
+    <legend>Windows版のリプレイ</legend>
+    <label><span><input id="replay-enabled" type="checkbox"> 撃墜と試合終了のリプレイを自動保存・再生</span></label>
+    <label>リプレイ用シーン<select id="replay-scene"></select></label>
+    <label><span><input id="full-replay" type="checkbox"> リプレイを最後まで再生</span></label>
+    <p>OBSでリプレイバッファを有効にし、リプレイ用シーンに「InstantReplay」というVLCビデオソースを用意してください。</p>
+    <p id="replay-status" role="status"></p>
+  </fieldset>
   <section id="gsp" aria-labelledby="gsp-heading">
     <h2 id="gsp-heading">戦闘力の目標</h2>
     <div class="fields">
