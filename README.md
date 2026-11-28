@@ -2,7 +2,13 @@
 
 OBSと同じWindows PCで動くローカルWebアプリです。対戦画面から勝敗・戦闘力を読み取り、撃墜や試合終了時にOBSでリプレイを保存できます。
 
-## セットアップ
+## Windows版の使い方
+
+[Windows版をダウンロード](https://github.com/g-murata/smash_tracker/releases/latest/download/SmashTracker-Windows-x64.zip)し、ZIPをすべて展開して `SmashTracker.exe` を開きます。Pythonとライブラリは同梱されています。OBSを起動してWebSocketサーバーを有効にし、操作画面からOBSに接続してください。
+
+ポート8765で応答しない場合は、起動ウィンドウを閉じて、同梱の `Start on port 18765.cmd` を開きます。OBSブラウザソースのURLは `http://127.0.0.1:18765/overlay` です。
+
+## ソースからセットアップ
 
 Python 3.14（64ビット、Tkinter付き）とOBS Studioを用意します。展開したフォルダでPowerShellを開き、初回だけ以下を実行します。
 
