@@ -6,7 +6,7 @@ OBSと同じWindows PCで動くローカルWebアプリです。対戦画面か�
 
 [Windows版をダウンロード](https://github.com/g-murata/smash_tracker/releases/latest/download/SmashTracker-Windows-x64.zip)し、ZIPをすべて展開して `SmashTracker.exe` を開きます。Pythonとライブラリは同梱されています。OBSを起動してWebSocketサーバーを有効にし、操作画面からOBSに接続してください。
 
-ポート8765で応答しない場合は、起動ウィンドウを閉じて、同梱の `Start on port 18765.cmd` を開きます。OBSブラウザソースのURLは `http://127.0.0.1:18765/overlay` です。
+Windows版の操作画面は `http://127.0.0.1:18766/`、OBSブラウザソースは `http://127.0.0.1:18766/overlay` です。別のポートが必要な場合は、同梱の `Start on port 18765.cmd` で18765を指定できます。
 
 ## ソースからセットアップ
 
@@ -26,7 +26,7 @@ py -3.14 -m venv .venv
 
 ## OBSへのオーバーレイ表示
 
-OBSの配信用シーンに「ブラウザ」ソースを追加し、ゲーム映像より上に置きます。URLは `http://127.0.0.1:8765/overlay`、幅は640、高さは120です。操作画面と同じ戦闘力、目標までの差分、勝敗、勝率が表示されます。
+OBSの配信用シーンに「ブラウザ」ソースを追加し、ゲーム映像より上に置きます。URLはWindows版なら `http://127.0.0.1:18766/overlay`、ソースから起動した場合は `http://127.0.0.1:8765/overlay` です。幅は640、高さは120に設定します。操作画面と同じ戦闘力、目標までの差分、勝敗、勝率が表示されます。
 
 8765で応答しない場合は、起動中のトラッカーを終了して `Start Overlay Preview.cmd` を開きます。こちらはポート18765で起動します。OBSのURLも `http://127.0.0.1:18765/overlay` に変更します。操作画面は `http://127.0.0.1:18765/` です。
 
