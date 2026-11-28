@@ -30,7 +30,8 @@
   input:not([type=checkbox]), select { width: 100%; padding: .6rem; color: inherit; background: #101719; border: 1px solid #526466; }
   input[type=checkbox] { accent-color: #9af0bd; width: 1.1rem; height: 1.1rem; margin: 0; }
   label { display: grid; gap: .35rem; font-size: .9rem; }
-  button { cursor: pointer; border: 1px solid #526466; padding: .5rem .8rem; color: inherit; background: #243234; }
+  button, .overlay-link { cursor: pointer; border: 1px solid #526466; padding: .5rem .8rem; color: inherit; background: #243234; }
+  .overlay-link { border-radius: .5rem; text-decoration: none; }
   button.primary { background: #a7f5c5; color: #12221a; border-color: #a7f5c5; font-weight: 700; }
   button:disabled { opacity: .5; cursor: default; }
   :focus-visible { outline: 2px solid #a7f5c5; outline-offset: 3px; }
@@ -45,7 +46,11 @@
 <main>
   <header>
     <div><h1>スマブラ 対戦トラッカー</h1><p class="muted" id="status" role="status">読み込み中…</p></div>
-    <div class="actions"><button class="primary" data-action="start" disabled>監視開始</button><button data-action="stop" disabled>停止</button></div>
+    <div class="actions">
+      <button class="primary" data-action="start" disabled>監視開始</button>
+      <button data-action="stop" disabled>停止</button>
+      <a class="overlay-link" href="/overlay" target="_blank" rel="noopener">オーバーレイを開く</a>
+    </div>
   </header>
   <p id="error" role="alert" hidden></p>
   <div class="grid">
