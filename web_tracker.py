@@ -347,15 +347,17 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     here = Path(__file__).resolve().parent
+    bundled = getattr(sys, "frozen", False)
+    install_dir = Path(sys.executable).resolve().parent if bundled else here
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, default=here / "engine")
-    parser.add_argument("--data", type=Path, default=here / "data")
+    parser.add_argument("--data", type=Path, default=install_dir / "data")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--open-overlay", action="store_true")
     args = parser.parse_args()
     project = args.project.resolve()
-    if not (project / "main.py").is_file():
+    if not bundled and not (project / "main.py").is_file():
         parser.error(f"main.py が見つかりません: {project}")
     data = args.data.resolve()
     if data == project:

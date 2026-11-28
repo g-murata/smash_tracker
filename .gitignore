@@ -1,4 +1,5 @@
 /data/
 /.venv/
+/windows-build/
 __pycache__/
 *.py[cod]
