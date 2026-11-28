@@ -26,7 +26,7 @@ try {
 1. Extract the entire ZIP.
 2. Start OBS and enable its WebSocket server.
 3. Open SmashTracker.exe. Keep its console window open while using the tracker.
-4. In OBS, add a Browser source at http://127.0.0.1:8765/overlay (640 x 120).
+4. In OBS, add a Browser source at http://127.0.0.1:18766/overlay (640 x 120).
 
 To use port 18765 instead, open Start on port 18765.cmd.
 In that case the overlay URL is http://127.0.0.1:18765/overlay.

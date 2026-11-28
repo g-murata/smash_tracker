@@ -352,7 +352,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, default=here / "engine")
     parser.add_argument("--data", type=Path, default=install_dir / "data")
-    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--port", type=int, default=18766 if bundled else 8765)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--open-overlay", action="store_true")
     args = parser.parse_args()
