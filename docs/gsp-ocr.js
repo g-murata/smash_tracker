@@ -52,16 +52,22 @@ export async function readBattlePower(imageData, side) {
   const worker = await workerPromise;
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
-  // Crop to the player's result card first, then check the character-select display.
-  const regions = [[side === 2 ? 1160 : 200, 250, 760, 250], [1300, 680, 550, 100]];
-  const candidates = new Set();
-  for (const [x, y, width, height] of regions) {
-    canvas.width = width * 2;
-    canvas.height = height * 2;
-    ctx.drawImage(image, x * scaleX, y * scaleY, width * scaleX, height * scaleY, 0, 0, canvas.width, canvas.height);
+  // The result number is a single line to the right of the gold icon.
+  const regions = [
+    {rect: [side === 2 ? 1465 : 665, 265, 210, 43], mode: "7"},
+    {rect: [1300, 680, 550, 100], mode: "11"}
+  ];
+  for (const {rect: [x, y, width, height], mode} of regions) {
+    const pad = 12;
+    canvas.width = width * 3 + pad * 2;
+    canvas.height = height * 3 + pad * 2;
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(image, x * scaleX, y * scaleY, width * scaleX, height * scaleY, pad, pad, width * 3, height * 3);
+    await worker.setParameters({tessedit_pageseg_mode: mode});
     const {data} = await worker.recognize(canvas);
     const value = extractBattlePower(data.text);
-    if (data.confidence >= 65 && value !== null) candidates.add(value);
+    if (data.confidence >= 65 && value !== null) return value.toLocaleString("ja-JP");
   }
-  return candidates.size === 1 ? [...candidates][0].toLocaleString("ja-JP") : null;
+  return null;
 }
