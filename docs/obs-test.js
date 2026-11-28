@@ -1,4 +1,5 @@
 import {WIDTH, HEIGHT, makeTemplate, MatchDetector} from "./match-detector.js";
+import {readBattlePower} from "./gsp-ocr.js";
 
 const element = id => document.getElementById(id);
 const form = element("connection");
@@ -14,6 +15,9 @@ const monitor = element("monitor");
 const stopMonitorButton = element("stop-monitor");
 const monitorStatus = element("monitor-status");
 const undo = element("undo");
+const readGsp = element("read-gsp");
+const gspStatus = element("gsp-status");
+let readingGsp = false;
 const overlayStatus = element("overlay-status");
 const overlayUrl = element("overlay-url");
 overlayUrl.value = new URL("./overlay.html", location.href).href;
@@ -64,6 +68,8 @@ const waiting = new Map();
 function finish(socket, message) {
   if (connection !== socket) return;
   connection = undefined;
+  readGsp.disabled = true;
+  gspStatus.textContent = "自動読み取りにはOBS接続が必要です。";
   clearTimeout(overlayTimer);
   overlayStatus.textContent = "OBS接続後に勝敗を送信します。";
   stopMonitoring("監視停止");
@@ -162,6 +168,8 @@ form.addEventListener("submit", event => {
         if (currentProgramSceneName) scene.value = currentProgramSceneName;
         if (!scene.value && scene.options.length) scene.selectedIndex = 0;
         capture.disabled = monitor.disabled = !scene.value;
+        readGsp.disabled = readingGsp || !scene.value;
+        gspStatus.textContent = "リザルト画面かキャラ選択画面で読み取れます。";
         panel.hidden = false;
         status.textContent = "OBSに接続しました。シーンを選んで画像を取得できます。";
         sendOverlay(socket);
@@ -181,12 +189,42 @@ form.addEventListener("submit", event => {
 
 disconnect.addEventListener("click", () => finish(connection, "切断しました。"));
 
-async function screenshot(socket, sourceName) {
+async function screenshot(socket, sourceName, width = WIDTH, height = HEIGHT) {
   const {imageData} = await request(socket, "GetSourceScreenshot",
-    {sourceName, imageFormat: "jpeg", imageWidth: WIDTH, imageHeight: HEIGHT, imageCompressionQuality: 80});
+    {sourceName, imageFormat: "jpeg", imageWidth: width, imageHeight: height, imageCompressionQuality: 80});
   if (!imageData?.startsWith("data:image/jpeg;base64,")) throw new Error("OBSからJPEG画像を取得できませんでした。");
   return imageData;
 }
+
+readGsp.addEventListener("click", async () => {
+  const socket = connection;
+  if (!socket || !scene.value || readingGsp) return;
+  readingGsp = readGsp.disabled = true;
+  const current = element("gsp-current");
+  const previous = current.value;
+  const sourceName = scene.value;
+  const side = Number(playerSide.value);
+  gspStatus.textContent = "読み取り中です。初回は認識モデルの読み込みに時間がかかります。";
+  try {
+    const imageData = await screenshot(socket, sourceName, 1920, 1080);
+    const value = await readBattlePower(imageData, side);
+    if (connection !== socket) return;
+    if (!value) {
+      gspStatus.textContent = "戦闘力を判別できませんでした。数字が表示されている画面で再試行してください。";
+    } else if (current.value !== previous) {
+      gspStatus.textContent = `読み取り結果は ${value} です。編集中の入力値を残しました。`;
+    } else {
+      current.value = value;
+      current.dispatchEvent(new Event("input", {bubbles: true}));
+      gspStatus.textContent = `戦闘力 ${value} を読み取りました。画面の値と照らし合わせてください。`;
+    }
+  } catch (error) {
+    if (connection === socket) gspStatus.textContent = error.message || "戦闘力の読み取りに失敗しました。";
+  } finally {
+    readingGsp = false;
+    readGsp.disabled = !connection || !scene.value;
+  }
+});
 
 capture.addEventListener("click", async () => {
   const socket = connection;

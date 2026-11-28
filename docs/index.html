@@ -75,6 +75,8 @@
       <label>現在の戦闘力<input id="gsp-current" inputmode="numeric" maxlength="32" placeholder="15,000,000"></label>
       <label>目標の戦闘力<input id="gsp-target" inputmode="numeric" maxlength="32" placeholder="16,000,000"></label>
     </div>
+    <p><button id="read-gsp" type="button" disabled>OBS画面から読み取る</button></p>
+    <p id="gsp-status" role="status">自動読み取りにはOBS接続が必要です。</p>
     <p>目標まで <output id="gsp-remaining" for="gsp-current gsp-target" aria-live="polite">—</output></p>
   </section>
   <footer>リプレイも使いたい場合は <a href="https://github.com/g-murata/smash_tracker/releases/latest/download/SmashTracker-Windows-x64.zip">Windows版をダウンロード</a></footer>
