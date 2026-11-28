@@ -12,16 +12,10 @@
   h2{font-size:1.15rem;margin:0 0 .8rem}
   p{line-height:1.6;margin:.5rem 0 1rem;color:#b0c2c2}
   section{background:#182224;border:1px solid #334447;border-radius:1rem;padding:clamp(1rem,4vw,2rem);margin-bottom:1rem}
-  .fields{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
-  label{display:grid;gap:.4rem}
-  input{min-width:0;width:100%;font:inherit;color:inherit;background:#101719;border:1px solid #526466;border-radius:.5rem;padding:.7rem}
-  .result{margin:1.2rem 0 0;color:#edf3f7}
-  output{display:block;color:#a7f5c5;font-size:clamp(1.5rem,6vw,2.8rem);font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
   .links{display:flex;flex-wrap:wrap;gap:.65rem}
   a{display:inline-block;color:#a7f5c5;border:1px solid #526466;border-radius:.5rem;padding:.6rem .9rem;text-decoration:none}
   a:first-child{background:#a7f5c5;border-color:#a7f5c5;color:#12221a;font-weight:700}
   :focus-visible{outline:2px solid #a7f5c5;outline-offset:3px}
-  @media(max-width:420px){.fields{grid-template-columns:1fr}}
 </style>
 <main>
   <h1>スマブラ対戦トラッカー</h1>
@@ -30,50 +24,13 @@
     <p>同じPCのOBSに直接接続して、1対1の勝敗を記録します。画面共有やインストールは不要です。</p>
     <div class="links"><a href="./obs-test.html">ブラウザ版を開く</a></div>
   </section>
-  <section aria-labelledby="calculator">
-    <h2 id="calculator">戦闘力の目標</h2>
-    <div class="fields">
-      <label>現在の戦闘力<input id="current" inputmode="numeric" maxlength="32" placeholder="例 15,000,000"></label>
-      <label>目標の戦闘力<input id="target" inputmode="numeric" maxlength="32" placeholder="例 16,000,000"></label>
-    </div>
-    <p class="result">目標まで<output id="remaining" for="current target" aria-live="polite">—</output></p>
-  </section>
   <section aria-labelledby="obs">
-    <h2 id="obs">Windows版で勝敗判定・自動測定・リプレイ</h2>
-    <p>Windows版はPython同梱です。OBSと同じPCでZIPを展開し、SmashTracker.exeを起動してください。OBSのWebSocketサーバーを有効にして、操作画面から接続します。</p>
+    <h2 id="obs">リプレイも使いたい場合</h2>
+    <p>リプレイを自動で保存・再生するには、Windows版を使います。</p>
     <div class="links">
-      <a href="http://127.0.0.1:18766/">ローカル版を開く</a>
+
       <a href="https://github.com/g-murata/smash_tracker/releases/latest/download/SmashTracker-Windows-x64.zip">Windows版をダウンロード</a>
-      <a href="https://github.com/g-murata/smash_tracker#windows版の使い方">使い方</a>
     </div>
   </section>
 </main>
-<script>
-  const current = document.querySelector("#current");
-  const target = document.querySelector("#target");
-  const remaining = document.querySelector("#remaining");
-  const key = "smash-tracker.gsp";
-  function readGsp(input) {
-    const digits = input.value.normalize("NFKC").replace(/[,\s]/g, "");
-    return /^\d+$/.test(digits) ? BigInt(digits) : null;
-  }
-  function update() {
-    const have = readGsp(current);
-    const goal = readGsp(target);
-    remaining.textContent = have === null || goal === null ? "—"
-      : goal <= have ? "目標達成" : (goal - have).toLocaleString("ja-JP");
-  }
-  try {
-    const saved = JSON.parse(localStorage.getItem(key) || "{}");
-    current.value = saved.current || "";
-    target.value = saved.target || "";
-  } catch {}
-  for (const input of [current, target]) {
-    input.addEventListener("input", () => {
-      update();
-      try { localStorage.setItem(key, JSON.stringify({current: current.value, target: target.value})); } catch {}
-    });
-  }
-  update();
-</script>
 </html>
