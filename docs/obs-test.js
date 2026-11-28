@@ -1,5 +1,5 @@
 import {WIDTH, HEIGHT, makeTemplate, MatchDetector} from "./match-detector.js";
-import {readBattlePower} from "./gsp-ocr.js";
+import {readBattlePower} from "./gsp-ocr.js?v=gsp-result-crop";
 
 const element = id => document.getElementById(id);
 const form = element("connection");

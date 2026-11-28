@@ -54,7 +54,7 @@ export async function readBattlePower(imageData, side) {
   const ctx = canvas.getContext("2d");
   // The result number is a single line to the right of the gold icon.
   const regions = [
-    {rect: [side === 2 ? 1465 : 665, 265, 210, 43], mode: "7"},
+    {rect: [side === 2 ? 1468 : 668, 269, 184, 31], mode: "7"},
     {rect: [1300, 680, 550, 100], mode: "11"}
   ];
   for (const {rect: [x, y, width, height], mode} of regions) {
@@ -64,6 +64,15 @@ export async function readBattlePower(imageData, side) {
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(image, x * scaleX, y * scaleY, width * scaleX, height * scaleY, pad, pad, width * 3, height * 3);
+    if (mode === "7") {
+      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      for (let i = 0; i < pixels.data.length; i += 4) {
+        const r = pixels.data[i], g = pixels.data[i + 1], b = pixels.data[i + 2];
+        const shade = Math.max(r, g, b) < 185 && g < 120 ? 0 : 255;
+        pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = shade;
+      }
+      ctx.putImageData(pixels, 0, 0);
+    }
     await worker.setParameters({tessedit_pageseg_mode: mode});
     const {data} = await worker.recognize(canvas);
     const value = extractBattlePower(data.text);
