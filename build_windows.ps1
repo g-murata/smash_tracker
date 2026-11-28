@@ -26,11 +26,13 @@ try {
 1. Extract the entire ZIP.
 2. Start OBS and enable its WebSocket server.
 3. Open SmashTracker.exe. Keep its console window open while using the tracker.
-4. In OBS, add a Browser source at http://127.0.0.1:18766/overlay (640 x 120).
+4. Connect to OBS from the page that opens, select the game scene, and start monitoring.
+5. To enable replay, select it before starting monitoring and choose the OBS replay scene.
+6. For an overlay, copy its URL from the tracker and use it as an OBS Browser source (640 x 120).
 
 To use port 18765 instead, open Start on port 18765.cmd.
-In that case the overlay URL is http://127.0.0.1:18765/overlay.
-EasyOCR may download its models the first time you use OCR.
+The public page supplies the latest interface and detection code every time you open it.
+The browser may load an OCR model on first use.
 '@ | Set-Content -LiteralPath (Join-Path $package 'Start Here.txt') -Encoding utf8
     @'
 @echo off

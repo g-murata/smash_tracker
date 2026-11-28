@@ -924,6 +924,12 @@ class SmashTrackerApp:
 
 
                     elif self.state == "WAITING_RESULT":
+                        if getattr(self, "replay_only", False):
+                            if time.time() > self.result_search_end_time:
+                                self.state = "WAITING_GAMESET"
+                            time.sleep(0.2)
+                            continue
+
                         # GAMESET直後の戦闘画面での誤検知を防ぐため、最初の数秒は待機する
                         if time.time() < getattr(self, "result_search_start_time", 0):
                             time.sleep(0.2)

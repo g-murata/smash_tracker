@@ -67,6 +67,14 @@
       <button id="capture" type="button">画像を1枚取得</button>
     </div>
     <p id="monitor-status" role="status">ゲーム映像だけのシーンを選んでください。</p>
+    <fieldset id="windows-replay" hidden>
+      <legend>Windows版のリプレイ</legend>
+      <label><span><input id="replay-enabled" type="checkbox"> 撃墜と試合終了のリプレイを自動保存・再生</span></label>
+      <label>リプレイ用シーン<select id="replay-scene"></select></label>
+      <label><span><input id="full-replay" type="checkbox"> リプレイを最後まで再生</span></label>
+      <p>OBSでリプレイバッファを有効にし、リプレイ用シーンに「InstantReplay」というVLCビデオソースを用意してください。</p>
+      <p id="replay-status" role="status"></p>
+    </fieldset>
     <img id="preview" alt="OBSから取得したシーンの画像" hidden>
   </section>
   <section id="gsp" aria-labelledby="gsp-heading">
@@ -81,7 +89,7 @@
   </section>
   <footer>リプレイも使いたい場合は <a href="https://github.com/g-murata/smash_tracker/releases/latest/download/SmashTracker-Windows-x64.zip">Windows版をダウンロード</a></footer>
 </main>
-<script type="module" src="./obs-test.js?v=match-gsp"></script>
+<script type="module" src="./obs-test.js?v=shared-windows"></script>
 <script type="module">
   const current = document.querySelector("#gsp-current");
   const target = document.querySelector("#gsp-target");

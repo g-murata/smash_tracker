@@ -7,11 +7,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import secrets
 import shutil
 import sys
 import threading
 import time
 import webbrowser
+
+PUBLIC_ORIGIN = "https://g-murata.github.io"
+PUBLIC_PAGE = PUBLIC_ORIGIN + "/smash_tracker/"
 
 
 class Value:
@@ -115,6 +119,7 @@ def create_tracker(legacy, project):
             self.measure_btn = Display()
             self.logs = deque(maxlen=80)
             self.replay_epoch = 0
+            self.replay_only = False
             self.replay_immediate_var = Value(False)
             try:
                 saved = json.loads(Path("gsp_settings.json").read_text(encoding="utf-8"))
@@ -220,7 +225,8 @@ def create_tracker(legacy, project):
                     raise ValueError("停止処理が完了してから開始してください。")
                 if not self.obs_client:
                     self.connect(payload)
-                if self.template_1 is None or self.template_2 is None or self.gameset_template is None:
+                if self.gameset_template is None or (not self.replay_only and
+                        (self.template_1 is None or self.template_2 is None)):
                     raise ValueError("templates に必要な認識画像がありません。")
                 if self.replay_checkbox_var.get():
                     self.clear_replays()
@@ -267,6 +273,46 @@ def create_tracker(legacy, project):
             else:
                 raise ValueError("不明な操作です。")
 
+        def replay_action(self, payload):
+            action = payload.get("action")
+            if action == "status":
+                return {"running": self.is_running and self.replay_only}
+            if action == "stop":
+                if self.replay_only:
+                    self.action({"action": "stop"})
+                    if self.is_replay_playing:
+                        self.safe_obs_call(self.obs_client.set_current_program_scene, self.game_scene_var.get())
+                        self.is_replay_playing = False
+                return {"running": False}
+            if action != "start":
+                raise ValueError("不明なリプレイ操作です。")
+            if self.is_running or (self.monitor_thread and self.monitor_thread.is_alive()):
+                raise ValueError("既存の監視を停止してからリプレイを開始してください。")
+            game = payload.get("gameScene")
+            replay = payload.get("replayScene")
+            if not isinstance(game, str) or not isinstance(replay, str) or not game or not replay or game == replay:
+                raise ValueError("ゲームとリプレイには別々のシーンを選んでください。")
+            password = payload.get("password", "")
+            if not isinstance(password, str):
+                raise ValueError("OBSパスワードの形式が正しくありません。")
+            self.connect({"port": payload.get("port", 4455), "password": password})
+            scenes = self.safe_obs_call(self.obs_client.get_scene_list).scenes
+            names = {scene["sceneName"] for scene in scenes}
+            if not {game, replay} <= names:
+                raise ValueError("OBSにゲームまたはリプレイのシーンが見つかりません。")
+            sources = self.safe_obs_call(self.obs_client.get_scene_item_list, replay).scene_items
+            if not any(item.get("sourceName") == "InstantReplay" and item.get("inputKind") == "vlc_source"
+                       for item in sources):
+                raise ValueError("リプレイ用シーンにInstantReplayという名前のVLCビデオソースを追加してください。")
+            self.replay_only = True
+            self.game_scene_var.set(game)
+            self.replay_scene_var.set(replay)
+            self.gsp_checkbox_var.set(False)
+            self.replay_checkbox_var.set(True)
+            self.full_replay_var.set(payload.get("fullReplay") is True)
+            self.action({"action": "start"})
+            return {"running": self.is_running}
+
         def snapshot(self):
             return {
                 "settings": self.options(), "wins": self.wins, "losses": self.losses,
@@ -284,10 +330,11 @@ def create_tracker(legacy, project):
 class Handler(BaseHTTPRequestHandler):
     timeout = 10
 
-    def __init__(self, *args, app, page, overlay, **kwargs):
+    def __init__(self, *args, app, page, overlay, bridge_token=None, **kwargs):
         self.app = app
         self.page = page
         self.overlay = overlay
+        self.bridge_token = bridge_token
         super().__init__(*args, **kwargs)
 
     @property
@@ -299,11 +346,31 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(content)))
         self.send_header("Cache-Control", "no-store")
+        if self.replay_origin:
+            self.send_header("Access-Control-Allow-Origin", PUBLIC_ORIGIN)
+            self.send_header("Vary", "Origin")
+            if status == 204:
+                self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS")
+                self.send_header("Access-Control-Allow-Headers", "Content-Type")
+                if self.headers.get("Access-Control-Request-Private-Network") == "true":
+                    self.send_header("Access-Control-Allow-Private-Network", "true")
         self.end_headers()
         self.wfile.write(content)
 
     def json_response(self, status, value):
         self.respond(status, json.dumps(value, ensure_ascii=False, default=list).encode("utf-8"))
+
+    @property
+    def replay_origin(self):
+        return (self.path == "/api/replay" and self.bridge_token is not None
+                and self.headers.get("Host") == self.local_host
+                and self.headers.get("Origin") == PUBLIC_ORIGIN)
+
+    def do_OPTIONS(self):
+        if self.replay_origin:
+            self.respond(204, b"")
+        else:
+            self.send_error(403)
 
     def do_GET(self):
         if self.headers.get("Host") != self.local_host:
@@ -318,11 +385,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
 
     def do_POST(self):
-        if (self.headers.get("Host") != self.local_host
-                or self.headers.get("Origin") != f"http://{self.local_host}"):
+        replay = self.replay_origin
+        if not replay and (self.headers.get("Host") != self.local_host
+                           or self.headers.get("Origin") != f"http://{self.local_host}"):
             self.send_error(403)
             return
-        if self.path != "/api/action":
+        if self.path != "/api/action" and not replay:
             self.send_error(404)
             return
         try:
@@ -332,9 +400,19 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(size))
             if not isinstance(payload, dict):
                 raise ValueError("リクエストの形式が正しくありません。")
+            if replay:
+                token = payload.get("token")
+                if not isinstance(token, str) or not token.isascii() or not secrets.compare_digest(token, self.bridge_token):
+                    self.json_response(403, {"error": "Windows版の起動ウィンドウからページを開き直してください。"})
+                    return
             with self.app.action_lock:
-                self.app.action(payload)
-                state = self.app.snapshot()
+                if replay:
+                    state = self.app.replay_action(payload)
+                else:
+                    if not self.app.is_running:
+                        self.app.replay_only = False
+                    self.app.action(payload)
+                    state = self.app.snapshot()
             self.json_response(200, state)
         except ValueError as error:
             self.json_response(400, {"error": str(error)})
@@ -355,6 +433,7 @@ def main():
     parser.add_argument("--port", type=int, default=18766 if bundled else 8765)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--open-overlay", action="store_true")
+    parser.add_argument("--local-ui", action="store_true")
     args = parser.parse_args()
     project = args.project.resolve()
     if not bundled and not (project / "main.py").is_file():
@@ -376,17 +455,26 @@ def main():
 
     app = create_tracker(legacy, project)
     app.replay_checkbox_var.set(False)
-    handler = partial(Handler, app=app, page=page, overlay=overlay)
+    bridge_token = secrets.token_hex(32) if bundled and not args.local_ui else None
+    handler = partial(Handler, app=app, page=page, overlay=overlay, bridge_token=bridge_token)
     with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
         url = f"http://127.0.0.1:{server.server_port}/"
         print(f"Smash Tracker Web: {url}", flush=True)
         if not args.no_browser:
-            webbrowser.open(f"{url}overlay" if args.open_overlay else url)
+            if args.open_overlay:
+                webbrowser.open(f"{url}overlay")
+            elif bridge_token:
+                webbrowser.open(f"{PUBLIC_PAGE}#windows={server.server_port}.{bridge_token}")
+            else:
+                webbrowser.open(url)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
-            app.is_running = False
-            legacy.threading.stop()
+            if app.replay_only:
+                app.replay_action({"action": "stop"})
+            else:
+                app.is_running = False
+                legacy.threading.stop()
 
 
 if __name__ == "__main__":

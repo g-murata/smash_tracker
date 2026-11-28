@@ -17,6 +17,68 @@ const monitorStatus = element("monitor-status");
 const undo = element("undo");
 const readGsp = element("read-gsp");
 const gspStatus = element("gsp-status");
+const replayPanel = element("windows-replay");
+const replayEnabled = element("replay-enabled");
+const replayScene = element("replay-scene");
+const fullReplay = element("full-replay");
+const replayStatus = element("replay-status");
+const bridgeKey = "smash-tracker.windows-bridge";
+let bridge;
+let bridgeReady = false;
+let replayTransition = Promise.resolve();
+let bridgeAddress = new URLSearchParams(location.hash.slice(1)).get("windows");
+try {
+  if (bridgeAddress) sessionStorage.setItem(bridgeKey, bridgeAddress);
+  else bridgeAddress = sessionStorage.getItem(bridgeKey);
+} catch {}
+const bridgeParts = /^(\d{1,5})\.([a-f0-9]{64})$/.exec(bridgeAddress || "");
+if (bridgeParts && Number(bridgeParts[1]) > 0 && Number(bridgeParts[1]) <= 65535) {
+  bridge = {url: `http://127.0.0.1:${bridgeParts[1]}/api/replay`, token: bridgeParts[2]};
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+}
+
+async function replayRequest(payload, options = {}) {
+  const response = await fetch(bridge.url, {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({...payload, token: bridge.token}),
+    signal: AbortSignal.timeout(15000),
+    ...options
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Windows版と通信できませんでした。");
+  return data;
+}
+
+function queueReplay(action, current) {
+  replayTransition = replayTransition.then(async () => {
+    if (action === "start" && session !== current) return;
+    try {
+      await replayRequest(action === "start" ? {action, ...current.replaySettings} : {action});
+      replayStatus.textContent = action === "start" ? "リプレイ保存を監視中です。" : "リプレイ監視を停止しました。";
+    } catch (error) {
+      replayStatus.textContent = `リプレイの${action === "start" ? "開始" : "停止"}に失敗しました。 ${error.message}`;
+    }
+  });
+}
+
+if (bridge) {
+  replayPanel.hidden = false;
+  replayEnabled.disabled = true;
+  replayRequest({action: "status"}).then(data => {
+    if (data.running && !session) return replayRequest({action: "stop"});
+  }).then(() => {
+    bridgeReady = true;
+    replayEnabled.disabled = Boolean(session);
+    replayStatus.textContent = "Windows版に接続しました。";
+  }).catch(() => {
+    replayEnabled.disabled = true;
+    replayStatus.textContent = "Windows版に接続できません。SmashTracker.exeを開き直してください。";
+  });
+  window.addEventListener("pagehide", () => {
+    if (session?.replaySettings) void replayRequest({action: "stop"}, {keepalive: true}).catch(() => {});
+  });
+}
 let readingGsp = false;
 let gspReadId = 0;
 const overlayStatus = element("overlay-status");
@@ -142,6 +204,7 @@ form.addEventListener("submit", event => {
     return;
   }
   connection = socket;
+  if (bridge) socket.replayOptions = {port, password};
   socket.identifyTimer = setTimeout(() => finish(socket,
     "接続がタイムアウトしました。OBSのポートと、ブラウザのローカルネットワーク接続許可を確認してください。"), 12000);
   socket.addEventListener("error", () => finish(socket,
@@ -166,6 +229,10 @@ form.addEventListener("submit", event => {
         const {scenes, currentProgramSceneName} = await request(socket, "GetSceneList");
         if (connection !== socket) return;
         scene.replaceChildren(...scenes.map(({sceneName}) => new Option(sceneName, sceneName)));
+        if (bridge) {
+          replayScene.replaceChildren(...scenes.map(({sceneName}) => new Option(sceneName, sceneName)));
+          if (scenes.some(item => item.sceneName === "Replay")) replayScene.value = "Replay";
+        }
         if (currentProgramSceneName) scene.value = currentProgramSceneName;
         if (!scene.value && scene.options.length) scene.selectedIndex = 0;
         capture.disabled = monitor.disabled = !scene.value;
@@ -258,9 +325,12 @@ capture.addEventListener("click", async () => {
 
 function stopMonitoring(message) {
   clearTimeout(session?.timer);
+  if (session?.replaySettings) queueReplay("stop", session);
   session = undefined;
   stopMonitorButton.disabled = true;
   scene.disabled = playerSide.disabled = false;
+  replayScene.disabled = fullReplay.disabled = false;
+  if (bridge) replayEnabled.disabled = !bridgeReady;
   monitor.disabled = capture.disabled = !connection || !scene.value;
   monitorStatus.textContent = message;
 }
@@ -285,12 +355,18 @@ monitor.addEventListener("click", async () => {
   if (!socket || session) return;
   const current = {sourceName: scene.value, side: Number(playerSide.value)};
   session = current;
+  if (bridge && replayEnabled.checked && !replayEnabled.disabled) {
+    current.replaySettings = {...socket.replayOptions, gameScene: scene.value,
+      replayScene: replayScene.value, fullReplay: fullReplay.checked};
+  }
+  if (bridge) replayEnabled.disabled = replayScene.disabled = fullReplay.disabled = true;
   monitor.disabled = capture.disabled = scene.disabled = playerSide.disabled = true;
   stopMonitorButton.disabled = false;
   monitorStatus.textContent = "判定用画像を読み込んでいます…";
   try {
     const detector = new MatchDetector(await loadTemplate());
     if (session !== current) return;
+    if (current.replaySettings) queueReplay("start", current);
     const canvas = document.createElement("canvas");
     canvas.width = WIDTH;
     canvas.height = HEIGHT;
