@@ -284,9 +284,10 @@ def create_tracker(legacy, project):
 class Handler(BaseHTTPRequestHandler):
     timeout = 10
 
-    def __init__(self, *args, app, page, **kwargs):
+    def __init__(self, *args, app, page, overlay, **kwargs):
         self.app = app
         self.page = page
+        self.overlay = overlay
         super().__init__(*args, **kwargs)
 
     @property
@@ -309,6 +310,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(403)
         elif self.path == "/":
             self.respond(200, self.page, "text/html; charset=utf-8")
+        elif self.path == "/overlay":
+            self.respond(200, self.overlay, "text/html; charset=utf-8")
         elif self.path == "/api/state":
             self.json_response(200, self.app.snapshot())
         else:
@@ -349,6 +352,7 @@ def main():
     parser.add_argument("--data", type=Path, default=here / "data")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--open-overlay", action="store_true")
     args = parser.parse_args()
     project = args.project.resolve()
     if not (project / "main.py").is_file():
@@ -357,6 +361,7 @@ def main():
     if data == project:
         parser.error("Web版のデータには別フォルダを指定してください。")
     page = (here / "tracker.html").read_bytes()
+    overlay = (here / "overlay.html").read_bytes()
     data.mkdir(parents=True, exist_ok=True)
     first_run = not (data / "gsp_settings.json").exists()
     for name in ("gsp_settings.json", "score.txt"):
@@ -369,11 +374,12 @@ def main():
 
     app = create_tracker(legacy, project)
     app.replay_checkbox_var.set(False)
-    with ThreadingHTTPServer(("127.0.0.1", args.port), partial(Handler, app=app, page=page)) as server:
+    handler = partial(Handler, app=app, page=page, overlay=overlay)
+    with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
         url = f"http://127.0.0.1:{server.server_port}/"
         print(f"Smash Tracker Web: {url}", flush=True)
         if not args.no_browser:
-            webbrowser.open(url)
+            webbrowser.open(f"{url}overlay" if args.open_overlay else url)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

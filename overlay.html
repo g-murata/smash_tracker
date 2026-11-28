@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>スマブラ対戦トラッカー 配信オーバーレイ</title>
+<style>
+  :root { font: 16px system-ui, sans-serif; color: #f3f8f8; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 10px; background: transparent; }
+  #overlay { display: inline-flex; align-items: stretch; width: max-content; max-width: 100%; overflow: hidden;
+    background: rgba(13, 29, 31, .91); border: 1px solid rgba(185, 239, 217, .28);
+    border-left: 4px solid #87efbc; border-radius: 10px; }
+  #overlay[hidden] { display: none; }
+  dl { min-width: 104px; margin: 0; padding: 9px 15px 11px; }
+  dl + dl { border-left: 1px solid rgba(185, 239, 217, .21); }
+  dt { color: #bed6d2; font-size: .78rem; font-weight: 650; white-space: nowrap; }
+  dd { margin: 2px 0 0; font-size: 1.45rem; font-weight: 750; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #gsp, #wins { color: #a7f5c5; }
+  #losses { color: #ffd1c9; }
+  #rate { color: #bed6d2; font-size: .9rem; font-weight: 600; margin-left: .3em; }
+</style>
+<div id="overlay" aria-label="配信中の戦闘力と対戦成績" hidden>
+  <dl><dt>戦闘力</dt><dd id="gsp">—</dd></dl>
+  <dl><dt>目標まで</dt><dd id="remaining">—</dd></dl>
+  <dl><dt>勝敗</dt><dd><span id="wins">0</span>勝 <span id="losses">0</span>敗 <span id="rate"></span></dd></dl>
+</div>
+<script>
+  const elements = Object.fromEntries(["overlay", "gsp", "remaining", "wins", "losses", "rate"]
+    .map(id => [id, document.getElementById(id)]));
+  const format = new Intl.NumberFormat("ja-JP");
+  function parseGsp(value) {
+    const digits = String(value ?? "").normalize("NFKC").replace(/\D/g, "");
+    return digits ? BigInt(digits) : null;
+  }
+  function render({settings, wins, losses}) {
+    const gsp = parseGsp(settings.current);
+    const target = parseGsp(settings.target);
+    elements.gsp.textContent = gsp === null ? "—" : format.format(gsp);
+    elements.remaining.textContent = gsp === null || target === null ? "—"
+      : gsp >= target ? "達成" : format.format(target - gsp);
+    elements.wins.textContent = format.format(wins);
+    elements.losses.textContent = format.format(losses);
+    elements.rate.textContent = wins + losses ? Math.round(wins / (wins + losses) * 100) + "%" : "";
+    elements.overlay.hidden = false;
+  }
+  let lastUpdate = 0;
+  async function poll() {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 2000);
+    try {
+      const response = await fetch("/api/state", {cache: "no-store", signal: controller.signal});
+      if (!response.ok) throw new Error(response.status);
+      render(await response.json());
+      lastUpdate = Date.now();
+    } catch {
+      if (Date.now() - lastUpdate > 5000) elements.overlay.hidden = true;
+    } finally {
+      clearTimeout(timeout);
+      setTimeout(poll, 1000);
+    }
+  }
+  poll();
+</script>
+</html>
