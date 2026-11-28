@@ -2,7 +2,7 @@
 <html lang="ja">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OBS接続テスト | スマブラ対戦トラッカー</title>
+<title>ブラウザ版 | スマブラ対戦トラッカー</title>
 <style>
   :root{color-scheme:dark;font:16px system-ui,sans-serif;color:#edf3f7;background:#101719}
   *{box-sizing:border-box}
@@ -13,6 +13,8 @@
   p{color:#bad0cd;line-height:1.6}
   form,#capture-panel{background:#182224;border:1px solid #334447;border-radius:.75rem;padding:1rem;margin-top:1rem}
   .fields,.actions{display:flex;gap:.7rem;flex-wrap:wrap;align-items:end}
+  .score{display:flex;gap:1rem;align-items:center;flex-wrap:wrap;margin:1rem 0}
+  .score strong{color:#a7f5c5;font-size:1.35rem;font-variant-numeric:tabular-nums}
   label{display:grid;gap:.35rem}
   input,button,select{background:#101719;color:inherit;border:1px solid #526466;border-radius:.5rem;padding:.65rem;font:inherit}
   input[type=number]{width:7rem}
@@ -25,8 +27,8 @@
 </style>
 <main>
   <a href="./">トラッカーに戻る</a>
-  <h1>OBS接続テスト</h1>
-  <p>OBSの「ツール」→「WebSocketサーバー設定」でサーバーを有効にします。認証がオフならパスワードは空欄で接続できます。取得した画像はこのページに表示します。</p>
+  <h1>ブラウザ版の勝敗記録</h1>
+  <p>OBSの「ツール」→「WebSocketサーバー設定」でサーバーを有効にします。認証がオフならパスワードは空欄です。1対1の勝敗を判定し、映像はブラウザ内で処理します。</p>
   <form id="connection">
     <div class="fields">
       <label>ポート<input id="port" type="number" min="1" max="65535" value="4455" required></label>
@@ -36,11 +38,20 @@
     </div>
   </form>
   <p id="status" role="status">未接続</p>
+  <div class="score">
+    <span>勝ち <strong id="wins">0</strong></span>
+    <span>負け <strong id="losses">0</strong></span>
+    <button id="undo" type="button" disabled>直前の判定を取り消す</button>
+  </div>
   <section id="capture-panel" hidden>
     <div class="actions">
       <label>ゲームシーン<select id="scene"></select></label>
-      <button id="capture" class="primary" type="button">画像を1枚取得</button>
+      <label>自分の位置<select id="player-side"><option value="1">1P（左）</option><option value="2">2P（右）</option></select></label>
+      <button id="monitor" class="primary" type="button">監視開始</button>
+      <button id="stop-monitor" type="button" disabled>監視停止</button>
+      <button id="capture" type="button">画像を1枚取得</button>
     </div>
+    <p id="monitor-status" role="status">ゲーム映像だけのシーンを選んでください。</p>
     <img id="preview" alt="OBSから取得したシーンの画像" hidden>
   </section>
 </main>

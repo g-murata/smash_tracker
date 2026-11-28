@@ -1,3 +1,5 @@
+import {WIDTH, HEIGHT, makeTemplate, MatchDetector} from "./match-detector.js";
+
 const element = id => document.getElementById(id);
 const form = element("connection");
 const status = element("status");
@@ -7,6 +9,33 @@ const panel = element("capture-panel");
 const scene = element("scene");
 const capture = element("capture");
 const preview = element("preview");
+const playerSide = element("player-side");
+const monitor = element("monitor");
+const stopMonitorButton = element("stop-monitor");
+const monitorStatus = element("monitor-status");
+const undo = element("undo");
+const storageKey = "smash-tracker.obs-match-results";
+let results = [];
+try {
+  const saved = JSON.parse(localStorage.getItem(storageKey) || "[]");
+  if (Array.isArray(saved)) results = saved.filter(result => result === "win" || result === "loss");
+} catch {}
+function renderScore() {
+  const wins = results.filter(result => result === "win").length;
+  element("wins").textContent = wins;
+  element("losses").textContent = results.length - wins;
+  undo.disabled = results.length === 0;
+}
+function saveScore() {
+  renderScore();
+  try { localStorage.setItem(storageKey, JSON.stringify(results)); } catch {}
+}
+undo.addEventListener("click", () => {
+  results.pop();
+  saveScore();
+  monitorStatus.textContent = "直前の判定を取り消しました。";
+});
+renderScore();
 
 async function digest(text) {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -14,12 +43,14 @@ async function digest(text) {
 }
 
 let connection;
+let session;
 let requestId = 0;
 const waiting = new Map();
 
 function finish(socket, message) {
   if (connection !== socket) return;
   connection = undefined;
+  stopMonitoring("監視停止");
   clearTimeout(socket.identifyTimer);
   for (const item of waiting.values()) {
     clearTimeout(item.timer);
@@ -95,7 +126,7 @@ form.addEventListener("submit", event => {
         scene.replaceChildren(...scenes.map(({sceneName}) => new Option(sceneName, sceneName)));
         if (currentProgramSceneName) scene.value = currentProgramSceneName;
         if (!scene.value && scene.options.length) scene.selectedIndex = 0;
-        capture.disabled = !scene.value;
+        capture.disabled = monitor.disabled = !scene.value;
         panel.hidden = false;
         status.textContent = "OBSに接続しました。シーンを選んで画像を取得できます。";
       } else if (op === 7) {
@@ -113,16 +144,23 @@ form.addEventListener("submit", event => {
 });
 
 disconnect.addEventListener("click", () => finish(connection, "切断しました。"));
+
+async function screenshot(socket, sourceName) {
+  const {imageData} = await request(socket, "GetSourceScreenshot",
+    {sourceName, imageFormat: "jpeg", imageWidth: WIDTH, imageHeight: HEIGHT, imageCompressionQuality: 80});
+  if (!imageData?.startsWith("data:image/jpeg;base64,")) throw new Error("OBSからJPEG画像を取得できませんでした。");
+  return imageData;
+}
+
 capture.addEventListener("click", async () => {
   const socket = connection;
   const sourceName = scene.value;
   capture.disabled = true;
+  monitor.disabled = true;
   status.textContent = "シーンの画像を取得しています…";
   try {
-    const {imageData} = await request(socket, "GetSourceScreenshot",
-      {sourceName, imageFormat: "jpeg", imageWidth: 960, imageHeight: 540, imageCompressionQuality: 70});
+    const imageData = await screenshot(socket, sourceName);
     if (connection !== socket) return;
-    if (!imageData?.startsWith("data:image/jpeg;base64,")) throw new Error("OBSからJPEG画像を取得できませんでした。");
     preview.src = imageData;
     await preview.decode();
     if (connection !== socket) return;
@@ -131,6 +169,83 @@ capture.addEventListener("click", async () => {
   } catch (error) {
     if (connection === socket) status.textContent = error.message;
   } finally {
-    if (connection === socket) capture.disabled = false;
+    if (connection === socket) capture.disabled = monitor.disabled = false;
   }
 });
+
+function stopMonitoring(message) {
+  clearTimeout(session?.timer);
+  session = undefined;
+  stopMonitorButton.disabled = true;
+  scene.disabled = playerSide.disabled = false;
+  monitor.disabled = capture.disabled = !connection || !scene.value;
+  monitorStatus.textContent = message;
+}
+
+let template;
+async function loadTemplate() {
+  if (template) return template;
+  const image = new Image();
+  image.src = "./gameset-template.png";
+  await image.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(image.naturalWidth / 2);
+  canvas.height = Math.round(image.naturalHeight / 2);
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+  template = makeTemplate(ctx.getImageData(0, 0, canvas.width, canvas.height));
+  return template;
+}
+
+monitor.addEventListener("click", async () => {
+  const socket = connection;
+  if (!socket || session) return;
+  const current = {sourceName: scene.value, side: Number(playerSide.value), state: "game"};
+  session = current;
+  monitor.disabled = capture.disabled = scene.disabled = playerSide.disabled = true;
+  stopMonitorButton.disabled = false;
+  monitorStatus.textContent = "判定用画像を読み込んでいます…";
+  try {
+    const detector = new MatchDetector(await loadTemplate());
+    if (session !== current) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = WIDTH;
+    canvas.height = HEIGHT;
+    const ctx = canvas.getContext("2d", {willReadFrequently: true});
+    const frame = new Image();
+    monitorStatus.textContent = "監視中。GAMESETを待っています。";
+    async function tick() {
+      const started = performance.now();
+      try {
+        frame.src = await screenshot(socket, current.sourceName);
+        await frame.decode();
+        if (session !== current) return;
+        if (Math.abs(frame.naturalWidth / frame.naturalHeight - WIDTH / HEIGHT) > .03) {
+          stopMonitoring("16:9のゲームシーンを選んでください。");
+          return;
+        }
+        ctx.drawImage(frame, 0, 0, WIDTH, HEIGHT);
+        const decision = detector.update(ctx.getImageData(0, 0, WIDTH, HEIGHT).data, performance.now());
+        if (decision.side) {
+          const win = decision.side === current.side;
+          results.push(win ? "win" : "loss");
+          saveScore();
+          monitorStatus.textContent = win ? "勝ちを記録しました。次の試合を待っています。" : "負けを記録しました。次の試合を待っています。";
+        } else if (decision.missed) {
+          monitorStatus.textContent = "リザルトを判定できませんでした。次の試合を待っています。";
+        } else if (decision.state === "result" && current.state !== "result") {
+          monitorStatus.textContent = "GAMESETを検出しました。リザルトを待っています。";
+        }
+        current.state = decision.state;
+      } catch (error) {
+        if (session === current) stopMonitoring(error.message || "画像の取得に失敗しました。");
+        return;
+      }
+      current.timer = setTimeout(tick, Math.max(0, 200 - (performance.now() - started)));
+    }
+    tick();
+  } catch (error) {
+    if (session === current) stopMonitoring(error.message || "判定用画像を読み込めませんでした。");
+  }
+});
+stopMonitorButton.addEventListener("click", () => stopMonitoring("監視停止"));
