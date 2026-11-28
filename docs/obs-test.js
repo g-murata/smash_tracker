@@ -1,5 +1,5 @@
-import {WIDTH, HEIGHT, makeTemplate, MatchDetector} from "./match-detector.js";
-import {readBattlePower} from "./gsp-ocr.js?v=gsp-result-crop";
+import {WIDTH, HEIGHT, makeTemplate, MatchDetector} from "./match-detector.js?v=match-gsp";
+import {readBattlePower} from "./gsp-ocr.js?v=match-gsp";
 
 const element = id => document.getElementById(id);
 const form = element("connection");
@@ -18,6 +18,7 @@ const undo = element("undo");
 const readGsp = element("read-gsp");
 const gspStatus = element("gsp-status");
 let readingGsp = false;
+let gspReadId = 0;
 const overlayStatus = element("overlay-status");
 const overlayUrl = element("overlay-url");
 overlayUrl.value = new URL("./overlay.html", location.href).href;
@@ -196,21 +197,27 @@ async function screenshot(socket, sourceName, width = WIDTH, height = HEIGHT) {
   return imageData;
 }
 
-readGsp.addEventListener("click", async () => {
+readGsp.addEventListener("click", () => {
   const socket = connection;
   if (!socket || !scene.value || readingGsp) return;
+  measureGsp(socket, scene.value, Number(playerSide.value));
+});
+
+async function measureGsp(socket, sourceName, side, automatic = false) {
+  const id = ++gspReadId;
   readingGsp = readGsp.disabled = true;
   const current = element("gsp-current");
   const previous = current.value;
-  const sourceName = scene.value;
-  const side = Number(playerSide.value);
-  gspStatus.textContent = "読み取り中です。初回は認識モデルの読み込みに時間がかかります。";
+  gspStatus.textContent = automatic ? "リザルトの戦闘力を読み取り中です。"
+    : "読み取り中です。初回は認識モデルの読み込みに時間がかかります。";
   try {
     const imageData = await screenshot(socket, sourceName, 1920, 1080);
-    const value = await readBattlePower(imageData, side);
-    if (connection !== socket) return;
+    if (connection !== socket || id !== gspReadId) return;
+    const value = await readBattlePower(imageData, side, automatic);
+    if (connection !== socket || id !== gspReadId) return;
     if (!value) {
-      gspStatus.textContent = "戦闘力を判別できませんでした。数字が表示されている画面で再試行してください。";
+      gspStatus.textContent = automatic ? "リザルトの戦闘力を判別できませんでした。"
+        : "戦闘力を判別できませんでした。数字が表示されている画面で再試行してください。";
     } else if (current.value !== previous) {
       gspStatus.textContent = `読み取り結果は ${value} です。編集中の入力値を残しました。`;
     } else {
@@ -219,12 +226,14 @@ readGsp.addEventListener("click", async () => {
       gspStatus.textContent = `戦闘力 ${value} を読み取りました。画面の値と照らし合わせてください。`;
     }
   } catch (error) {
-    if (connection === socket) gspStatus.textContent = error.message || "戦闘力の読み取りに失敗しました。";
+    if (connection === socket && id === gspReadId) gspStatus.textContent = error.message || "戦闘力の読み取りに失敗しました。";
   } finally {
-    readingGsp = false;
-    readGsp.disabled = !connection || !scene.value;
+    if (id === gspReadId) {
+      readingGsp = false;
+      readGsp.disabled = !connection || !scene.value;
+    }
   }
-});
+}
 
 capture.addEventListener("click", async () => {
   const socket = connection;
@@ -274,7 +283,7 @@ async function loadTemplate() {
 monitor.addEventListener("click", async () => {
   const socket = connection;
   if (!socket || session) return;
-  const current = {sourceName: scene.value, side: Number(playerSide.value), state: "game"};
+  const current = {sourceName: scene.value, side: Number(playerSide.value)};
   session = current;
   monitor.disabled = capture.disabled = scene.disabled = playerSide.disabled = true;
   stopMonitorButton.disabled = false;
@@ -305,12 +314,15 @@ monitor.addEventListener("click", async () => {
           results.push(win ? "win" : "loss");
           saveScore();
           monitorStatus.textContent = win ? "勝ちを記録しました。次の試合を待っています。" : "負けを記録しました。次の試合を待っています。";
+          measureGsp(socket, current.sourceName, current.side, true);
         } else if (decision.missed) {
           monitorStatus.textContent = "リザルトを判定できませんでした。次の試合を待っています。";
-        } else if (decision.state === "result" && current.state !== "result") {
-          monitorStatus.textContent = "GAMESETを検出しました。リザルトを待っています。";
+        } else if (decision.state === "result") {
+          const message = decision.secondsUntilResult > 0
+            ? `GAME SET → リザルト判定まで ${decision.secondsUntilResult}`
+            : "結果待ち…";
+          if (monitorStatus.textContent !== message) monitorStatus.textContent = message;
         }
-        current.state = decision.state;
       } catch (error) {
         if (session === current) stopMonitoring(error.message || "画像の取得に失敗しました。");
         return;

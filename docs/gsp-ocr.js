@@ -1,4 +1,5 @@
 let workerPromise;
+let recognitionQueue = Promise.resolve();
 
 async function loadWorker() {
   if (!window.Tesseract) {
@@ -37,7 +38,13 @@ export function extractBattlePower(text) {
   return values.size === 1 ? [...values][0] : null;
 }
 
-export async function readBattlePower(imageData, side) {
+export function readBattlePower(imageData, side, resultOnly = false) {
+  const reading = recognitionQueue.then(() => recognizeBattlePower(imageData, side, resultOnly));
+  recognitionQueue = reading.catch(() => {});
+  return reading;
+}
+
+async function recognizeBattlePower(imageData, side, resultOnly) {
   const image = new Image();
   image.src = imageData;
   await image.decode();
@@ -53,10 +60,8 @@ export async function readBattlePower(imageData, side) {
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d");
   // The result number is a single line to the right of the gold icon.
-  const regions = [
-    {rect: [side === 2 ? 1468 : 668, 269, 184, 31], mode: "7"},
-    {rect: [1300, 680, 550, 100], mode: "11"}
-  ];
+  const regions = [{rect: [side === 2 ? 1468 : 668, 269, 184, 31], mode: "7"}];
+  if (!resultOnly) regions.push({rect: [1300, 680, 550, 100], mode: "11"});
   for (const {rect: [x, y, width, height], mode} of regions) {
     const pad = 12;
     canvas.width = width * 3 + pad * 2;

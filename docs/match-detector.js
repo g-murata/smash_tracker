@@ -104,6 +104,11 @@ export class MatchDetector {
         }
       }
     }
-    return {state: this.state};
+    return {
+      state: this.state,
+      secondsUntilResult: this.state === "result"
+        ? Math.max(0, Math.ceil((5000 - (now - this.gameSetAt)) / 1000))
+        : null
+    };
   }
 }
