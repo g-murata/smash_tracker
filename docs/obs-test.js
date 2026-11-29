@@ -84,6 +84,41 @@ let gspReadId = 0;
 const overlayStatus = element("overlay-status");
 const overlayUrl = element("overlay-url");
 overlayUrl.value = new URL("./overlay.html", location.href).href;
+const overlayPreview = element("overlay-preview");
+const overlayFields = ["wins", "losses", "rate", "gsp", "style"];
+const overlayKey = "smash-tracker.overlay-settings";
+try {
+  const saved = JSON.parse(localStorage.getItem(overlayKey) || "{}");
+  for (const name of overlayFields) {
+    const input = element("overlay-" + name);
+    if (input.type === "checkbox" && typeof saved[name] === "boolean") input.checked = saved[name];
+    if (name === "style" && saved.style === "transparent") input.value = saved.style;
+  }
+} catch {}
+
+function overlayData() {
+  const wins = results.filter(result => result === "win").length;
+  const gsp = element("gsp-current").value.normalize("NFKC").replace(/[,\s]/g, "");
+  const options = Object.fromEntries(overlayFields.map(name => {
+    const input = element("overlay-" + name);
+    return [name, input.type === "checkbox" ? input.checked : input.value];
+  }));
+  return {wins, losses: results.length - wins, gsp: options.gsp && /^\d{1,32}$/.test(gsp) ? gsp : "", options};
+}
+
+function updateOverlayPreview() {
+  overlayPreview.contentWindow?.postMessage({type: "smashTrackerScore", ...overlayData()}, location.origin);
+}
+
+for (const name of overlayFields) {
+  element("overlay-" + name).addEventListener("change", () => {
+    try { localStorage.setItem(overlayKey, JSON.stringify(overlayData().options)); } catch {}
+    updateOverlayPreview();
+  });
+}
+overlayPreview.addEventListener("load", updateOverlayPreview);
+element("overlay-settings").addEventListener("toggle", updateOverlayPreview);
+element("gsp-current").addEventListener("input", updateOverlayPreview);
 element("copy-overlay").addEventListener("click", async () => {
   const copyStatus = element("copy-status");
   try {
@@ -105,6 +140,7 @@ function renderScore() {
   element("wins").textContent = wins;
   element("losses").textContent = results.length - wins;
   undo.disabled = results.length === 0;
+  updateOverlayPreview();
 }
 function saveScore() {
   renderScore();
@@ -134,7 +170,7 @@ function finish(socket, message) {
   readGsp.disabled = true;
   gspStatus.textContent = "自動読み取りにはOBS接続が必要です。";
   clearTimeout(overlayTimer);
-  overlayStatus.textContent = "OBS接続後に勝敗を送信します。";
+  overlayStatus.textContent = "OBS接続後に表示内容を送信します。";
   stopMonitoring("監視停止");
   clearTimeout(socket.identifyTimer);
   for (const item of waiting.values()) {
@@ -153,19 +189,18 @@ function finish(socket, message) {
 
 async function sendOverlay(socket) {
   if (connection !== socket) return;
-  const wins = results.filter(result => result === "win").length;
   try {
     await request(socket, "CallVendorRequest", {
       vendorName: "obs-browser",
       requestType: "emit_event",
-      requestData: {event_name: "smashTrackerScore", event_data: {wins, losses: results.length - wins}}
+      requestData: {event_name: "smashTrackerScore", event_data: overlayData()}
     });
     if (connection !== socket) return;
-    overlayStatus.textContent = "OBSへ勝敗を送信中。";
+    overlayStatus.textContent = "OBSと同期しています。";
     overlayTimer = setTimeout(() => sendOverlay(socket), 1000);
   } catch (error) {
     if (connection !== socket) return;
-    overlayStatus.textContent = `OBSへの勝敗送信に失敗しました。(${error.message})`;
+    overlayStatus.textContent = `OBSと同期できませんでした。(${error.message})`;
     overlayTimer = setTimeout(() => sendOverlay(socket), 5000);
   }
 }

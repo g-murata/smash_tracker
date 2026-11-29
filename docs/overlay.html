@@ -6,12 +6,13 @@
 <style>
   :root{font:16px system-ui,sans-serif;color:#f3f8f8}
   body{margin:0;padding:10px;background:transparent}
-  #score{display:inline-flex;background:rgba(13,29,31,.91);border:1px solid rgba(185,239,217,.28);border-left:4px solid #87efbc;border-radius:10px;overflow:hidden}
-  #score[hidden]{display:none}
-  dl{margin:0;padding:10px 16px;min-width:85px}
-  dl+dl{border-left:1px solid rgba(185,239,217,.21)}
+  #score{display:inline-flex;flex-wrap:wrap;background:rgba(13,29,31,.91);border:1px solid rgba(185,239,217,.28);border-left:4px solid #87efbc;border-radius:10px;max-width:100%}
+  [hidden]{display:none!important}
+  dl{margin:0;padding:8px clamp(6px,2vw,16px);min-width:0}
+  #score.transparent{background:transparent;border-color:transparent;text-shadow:0 1px 3px #000,0 0 6px #000}
   dt{font-size:.8rem;color:#bed6d2;font-weight:650}
   dd{margin:2px 0 0;font-size:1.5rem;font-weight:750;font-variant-numeric:tabular-nums}
+  @media(max-width:420px){dd{font-size:1.1rem}}
   #wins{color:#a7f5c5}
   #losses{color:#ffd1c9}
 </style>
@@ -19,22 +20,43 @@
   <dl><dt>勝ち</dt><dd id="wins">0</dd></dl>
   <dl><dt>負け</dt><dd id="losses">0</dd></dl>
   <dl><dt>勝率</dt><dd id="rate">—</dd></dl>
+  <dl hidden><dt>戦闘力</dt><dd id="gsp">—</dd></dl>
 </div>
+<p id="empty-preview" hidden>表示する項目を選んでください。</p>
 <script>
   const score = document.querySelector("#score");
   const winsOutput = document.querySelector("#wins");
   const lossesOutput = document.querySelector("#losses");
   const rate = document.querySelector("#rate");
+  const gspOutput = document.querySelector("#gsp");
+  const emptyPreview = document.querySelector("#empty-preview");
+  const preview = new URLSearchParams(location.search).get("preview") === "1" && window.parent !== window;
   let expiry;
-  window.addEventListener("smashTrackerScore", ({detail}) => {
-    const {wins, losses} = detail ?? {};
+  function render(detail) {
+    const {wins, losses, gsp, options} = detail ?? {};
     if (!Number.isSafeInteger(wins) || wins < 0 || !Number.isSafeInteger(losses) || losses < 0) return;
     winsOutput.textContent = wins.toLocaleString("ja-JP");
     lossesOutput.textContent = losses.toLocaleString("ja-JP");
     rate.textContent = wins + losses ? Math.round(wins / (wins + losses) * 100) + "%" : "—";
-    score.hidden = false;
+    gspOutput.textContent = typeof gsp === "string" && /^\d{1,32}$/.test(gsp) ? BigInt(gsp).toLocaleString("ja-JP") : "—";
+    const visible = [options?.wins !== false, options?.losses !== false, options?.rate !== false, options?.gsp === true];
+    [winsOutput, lossesOutput, rate, gspOutput].forEach((output, index) => {
+      output.parentElement.hidden = !visible[index];
+    });
+    score.classList.toggle("transparent", options?.style === "transparent");
+    score.hidden = !visible.some(Boolean);
+    emptyPreview.hidden = !preview || !score.hidden;
     clearTimeout(expiry);
-    expiry = setTimeout(() => { score.hidden = true; }, 8000);
-  });
+    if (!preview) expiry = setTimeout(() => { score.hidden = true; }, 8000);
+  }
+  if (preview) {
+    window.addEventListener("message", event => {
+      if (event.origin === location.origin && event.source === window.parent && event.data?.type === "smashTrackerScore") {
+        render(event.data);
+      }
+    });
+  } else {
+    window.addEventListener("smashTrackerScore", ({detail}) => render(detail));
+  }
 </script>
 </html>

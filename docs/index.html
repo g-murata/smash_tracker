@@ -30,10 +30,22 @@
   button:disabled{opacity:.55;cursor:default}
   #capture-panel[hidden],img[hidden]{display:none}
   img{display:block;width:100%;height:auto;margin-top:1rem;border-radius:.5rem}
+  main{max-width:48rem}
+  .intro{margin:0}
+  .card,#windows-replay{background:#182224;border:1px solid #334447;border-radius:.75rem;padding:1rem;margin:1rem 0}
+  summary,h2{font-weight:700}
+  .score{justify-content:space-between;margin:1rem 0}
+  .score button{margin-left:auto}
+  #overlay-preview{display:block;width:100%;height:120px;border:0;border-radius:.5rem;background:#101719;margin:1rem 0}
+  .overlay-options{display:flex;flex-wrap:wrap;gap:.75rem 1.25rem;align-items:center}
+  .overlay-options label{display:flex;align-items:center;gap:.35rem}
+  #overlay-url{width:100%;min-width:0}
+  .overlay-link label{flex:1 1 16rem;min-width:0}
+  :focus-visible{outline:2px solid #a7f5c5;outline-offset:3px}
 </style>
 <main>
   <h1>スマブラ対戦トラッカー</h1>
-  <p>OBSの「ツール」→「WebSocketサーバー設定」でサーバーを有効にします。認証がオフならパスワードは空欄です。1対1の勝敗を判定し、映像はブラウザ内で処理します。</p>
+  <p class="intro">OBSに接続して、1対1の勝敗と戦闘力を記録します。</p>
   <form id="connection">
     <div class="fields">
       <label>ポート<input id="port" type="number" min="1" max="65535" value="4455" required></label>
@@ -41,23 +53,14 @@
       <button id="connect" class="primary">OBSに接続</button>
       <button id="disconnect" type="button" disabled>切断</button>
     </div>
+    <details><summary>OBSの接続設定</summary><p>OBSの「ツール」→「WebSocketサーバー設定」でサーバーを有効にします。認証がオフならパスワードは空欄です。</p></details>
   </form>
   <p id="status" role="status">未接続</p>
-  <div class="score">
+  <div class="score card" aria-label="対戦成績">
     <span>勝ち <strong id="wins">0</strong></span>
     <span>負け <strong id="losses">0</strong></span>
     <button id="undo" type="button" disabled>直前の判定を取り消す</button>
   </div>
-  <details>
-    <summary>OBSオーバーレイを表示する</summary>
-    <p>OBSの配信用シーンに「ブラウザ」ソースを追加し、下のURLを貼り付けます。幅は640、高さは120です。接続中の勝敗と勝率が表示されます。</p>
-    <div class="actions">
-      <label>オーバーレイURL<input id="overlay-url" readonly size="36"></label>
-      <button id="copy-overlay" type="button">URLをコピー</button>
-    </div>
-    <p id="copy-status" role="status"></p>
-    <p id="overlay-status" role="status">OBS接続後に勝敗を送信します。</p>
-  </details>
   <section id="capture-panel" hidden>
     <div class="actions">
       <label>ゲームシーン<select id="scene"></select></label>
@@ -87,9 +90,27 @@
     <p id="gsp-status" role="status">自動読み取りにはOBS接続が必要です。</p>
     <p>目標まで <output id="gsp-remaining" for="gsp-current gsp-target" aria-live="polite">—</output></p>
   </section>
+  <details class="card" id="overlay-settings">
+    <summary>配信オーバーレイ</summary>
+    <iframe id="overlay-preview" title="配信オーバーレイのプレビュー" src="./overlay.html?preview=1"></iframe>
+    <div class="overlay-options">
+      <label><input id="overlay-wins" type="checkbox" checked>勝ち</label>
+      <label><input id="overlay-losses" type="checkbox" checked>負け</label>
+      <label><input id="overlay-rate" type="checkbox" checked>勝率</label>
+      <label><input id="overlay-gsp" type="checkbox">戦闘力</label>
+      <label>背景<select id="overlay-style"><option value="panel">パネル</option><option value="transparent">透明</option></select></label>
+    </div>
+    <p>OBSの「ブラウザ」ソースにURLを貼り付け、幅640・高さ120に設定します。</p>
+    <div class="actions overlay-link">
+      <label>オーバーレイURL<input id="overlay-url" readonly size="36"></label>
+      <button id="copy-overlay" type="button">URLをコピー</button>
+    </div>
+    <p id="copy-status" role="status"></p>
+    <p id="overlay-status" role="status">OBS接続後に表示内容を送信します。</p>
+  </details>
   <footer>リプレイも使いたい場合は <a href="https://github.com/g-murata/smash_tracker/releases/latest/download/SmashTracker-Windows-x64.zip">Windows版をダウンロード</a></footer>
 </main>
-<script type="module" src="./obs-test.js?v=shared-windows"></script>
+<script type="module" src="./obs-test.js?v=overlay-settings"></script>
 <script type="module">
   const current = document.querySelector("#gsp-current");
   const target = document.querySelector("#gsp-target");
