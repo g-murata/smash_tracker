@@ -2,6 +2,8 @@
 
 import argparse
 from collections import deque
+import ctypes
+import errno
 from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -9,6 +11,7 @@ import os
 from pathlib import Path
 import secrets
 import shutil
+import subprocess
 import sys
 import threading
 import time
@@ -16,6 +19,28 @@ import webbrowser
 
 PUBLIC_ORIGIN = "https://g-murata.github.io"
 PUBLIC_PAGE = PUBLIC_ORIGIN + "/smash_tracker/"
+
+
+def open_windows_app(url, data, server):
+    edge_paths = (
+        Path(os.environ[folder]) / "Microsoft/Edge/Application/msedge.exe"
+        for folder in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")
+        if os.environ.get(folder)
+    )
+    edge = next((path for path in edge_paths if path.is_file()), None)
+    if edge is None:
+        raise RuntimeError("Windows版を開くには Microsoft Edge が必要です。")
+    thread = threading.Thread(target=server.serve_forever)
+    thread.start()
+    try:
+        with subprocess.Popen([
+            str(edge), f"--app={url}", f"--user-data-dir={data / 'EdgeProfile'}",
+            "--no-first-run", "--disable-background-mode", "--disable-features=msStartupBoost",
+        ]) as window:
+            window.wait()
+    finally:
+        server.shutdown()
+        thread.join()
 
 
 class Value:
@@ -101,7 +126,7 @@ FIELDS = {
 }
 
 
-def create_tracker(legacy, project):
+def create_tracker(legacy, project, bundled_transition=None, old_transition=None):
     class WebTracker(legacy.SmashTrackerApp):
         def __init__(self):
             self.root = Callbacks()
@@ -127,6 +152,9 @@ def create_tracker(legacy, project):
                 saved = {}
             for key, (name, default) in FIELDS.items():
                 value = saved.get(key, default)
+                if key == "transition_video" and bundled_transition:
+                    if not value or Path(value) == old_transition:
+                        value = str(bundled_transition)
                 if key == "current":
                     setattr(self, name, Value(value, self.update_remaining_gsp))
                 else:
@@ -429,20 +457,42 @@ def main():
     install_dir = Path(sys.executable).resolve().parent if bundled else here
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, default=here / "engine")
-    parser.add_argument("--data", type=Path, default=install_dir / "data")
-    parser.add_argument("--port", type=int, default=18766 if bundled else 8765)
+    parser.add_argument("--data", type=Path)
+    parser.add_argument("--port", type=int)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--open-overlay", action="store_true")
     parser.add_argument("--local-ui", action="store_true")
     args = parser.parse_args()
+    desktop = bundled and not (args.no_browser or args.open_overlay or args.local_ui)
+    if desktop:
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.CreateMutexW.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p)
+        kernel.CreateMutexW.restype = ctypes.c_void_p
+        mutex = kernel.CreateMutexW(None, False, "Local\\SmashTracker.Desktop")
+        if not mutex:
+            raise ctypes.WinError(ctypes.get_last_error())
+        if ctypes.get_last_error() == 183:
+            return
     project = args.project.resolve()
     if not bundled and not (project / "main.py").is_file():
         parser.error(f"main.py が見つかりません: {project}")
-    data = args.data.resolve()
+    legacy_data = install_dir / "data"
+    local_app_data = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    default_data = local_app_data / "SmashTracker" if bundled else legacy_data
+    data = (args.data or default_data).resolve()
     if data == project:
         parser.error("Web版のデータには別フォルダを指定してください。")
     page = (here / "tracker.html").read_bytes()
     overlay = (here / "overlay.html").read_bytes()
+    if bundled and args.data is None and legacy_data.is_dir() and not data.exists():
+        try:
+            data.mkdir(parents=True)
+        except FileExistsError:
+            pass
+        else:
+            for name in ("gsp_settings.json", "score.txt"):
+                if (legacy_data / name).is_file():
+                    shutil.copyfile(legacy_data / name, data / name)
     data.mkdir(parents=True, exist_ok=True)
     first_run = not (data / "gsp_settings.json").exists()
     for name in ("gsp_settings.json", "score.txt"):
@@ -453,13 +503,31 @@ def main():
     sys.path.insert(0, str(project))
     import main as legacy
 
-    app = create_tracker(legacy, project)
+    app = create_tracker(
+        legacy, project,
+        bundled_transition=project / "black_transition.mp4" if bundled else None,
+        old_transition=install_dir / "black_transition.mp4" if bundled else None,
+    )
     app.replay_checkbox_var.set(False)
     bridge_token = secrets.token_hex(32) if bundled and not args.local_ui else None
     handler = partial(Handler, app=app, page=page, overlay=overlay, bridge_token=bridge_token)
-    with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
+    port = args.port if args.port is not None else (18766 if bundled else 8765)
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", port), handler)
+    except OSError as error:
+        if not bundled or args.port is not None or error.errno not in {errno.EADDRINUSE, errno.EACCES, 10013, 10048}:
+            raise
+        server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    with server:
         url = f"http://127.0.0.1:{server.server_port}/"
         print(f"Smash Tracker Web: {url}", flush=True)
+        if desktop:
+            try:
+                open_windows_app(f"{PUBLIC_PAGE}#windows={server.server_port}.{bridge_token}", data, server)
+            finally:
+                if app.replay_only:
+                    app.replay_action({"action": "stop"})
+            return
         if not args.no_browser:
             if args.open_overlay:
                 webbrowser.open(f"{url}overlay")
@@ -478,4 +546,13 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
+    try:
+        main()
+    except Exception as error:
+        if getattr(sys, "frozen", False):
+            ctypes.windll.user32.MessageBoxW(None, str(error), "Smash Tracker", 0x10)
+        raise
