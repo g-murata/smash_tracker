@@ -35,7 +35,10 @@
   .card,#windows-replay{background:#182224;border:1px solid #334447;border-radius:.75rem;padding:1rem;margin:1rem 0}
   summary,h2{font-weight:700}
   .score{justify-content:space-between;margin:1rem 0}
-  .score button{margin-left:auto}
+  .score-item{display:flex;align-items:center;gap:.5rem}
+  .score-item button{min-width:2.75rem;min-height:2.75rem;padding:.35rem}
+  .score-item strong{min-width:2ch;text-align:center}
+  #undo{margin-left:auto}
   #overlay-preview{display:block;width:100%;height:120px;border:0;border-radius:.5rem;background:#101719;margin:1rem 0}
   .overlay-options{display:flex;flex-wrap:wrap;gap:.75rem 1.25rem;align-items:center}
   .overlay-options label{display:flex;align-items:center;gap:.35rem}
@@ -57,9 +60,19 @@
   </form>
   <p id="status" role="status">未接続</p>
   <div class="score card" aria-label="対戦成績">
-    <span>勝ち <strong id="wins">0</strong></span>
-    <span>負け <strong id="losses">0</strong></span>
-    <button id="undo" type="button" disabled>直前の判定を取り消す</button>
+    <div class="score-item">
+      <span>勝ち</span>
+      <button id="win-minus" type="button" aria-label="勝ちを1減らす" disabled>−</button>
+      <strong id="wins" aria-live="polite">0</strong>
+      <button id="win-plus" type="button" aria-label="勝ちを1増やす">＋</button>
+    </div>
+    <div class="score-item">
+      <span>負け</span>
+      <button id="loss-minus" type="button" aria-label="負けを1減らす" disabled>−</button>
+      <strong id="losses" aria-live="polite">0</strong>
+      <button id="loss-plus" type="button" aria-label="負けを1増やす">＋</button>
+    </div>
+    <button id="undo" type="button" disabled>最後の記録を削除</button>
   </div>
   <section id="capture-panel" hidden>
     <div class="actions">
@@ -110,7 +123,7 @@
   </details>
   <footer>リプレイも使いたい場合は <a href="https://github.com/g-murata/smash_tracker/releases/latest/download/SmashTracker-Windows-x64.zip">Windows版をダウンロード</a></footer>
 </main>
-<script type="module" src="./obs-test.js?v=overlay-settings"></script>
+<script type="module" src="./obs-test.js?v=manual-score"></script>
 <script type="module">
   const current = document.querySelector("#gsp-current");
   const target = document.querySelector("#gsp-target");

@@ -137,8 +137,11 @@ try {
 } catch {}
 function renderScore() {
   const wins = results.filter(result => result === "win").length;
+  const losses = results.length - wins;
   element("wins").textContent = wins;
-  element("losses").textContent = results.length - wins;
+  element("losses").textContent = losses;
+  element("win-minus").disabled = wins === 0;
+  element("loss-minus").disabled = losses === 0;
   undo.disabled = results.length === 0;
   updateOverlayPreview();
 }
@@ -149,8 +152,19 @@ function saveScore() {
 undo.addEventListener("click", () => {
   results.pop();
   saveScore();
-  monitorStatus.textContent = "直前の判定を取り消しました。";
 });
+for (const result of ["win", "loss"]) {
+  element(result + "-plus").addEventListener("click", () => {
+    results.push(result);
+    saveScore();
+  });
+  element(result + "-minus").addEventListener("click", () => {
+    const index = results.lastIndexOf(result);
+    if (index === -1) return;
+    results.splice(index, 1);
+    saveScore();
+  });
+}
 renderScore();
 
 async function digest(text) {
